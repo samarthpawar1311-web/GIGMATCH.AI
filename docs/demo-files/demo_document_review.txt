@@ -1,0 +1,12 @@
+DEMO DOCUMENT FOR UI TESTING ONLY
+=================================
+This synthetic sample is not an official certificate and does not establish
+registration, accreditation, regulatory compliance, identity, or safety status.
+
+Organization: Example Facilities (Demo)
+Reference: DEMO-ORG-001
+Review status: Not checked - manual review
+
+The details in this file are fictional placeholders for testing the document
+review interface. Do not use them to make hiring, payment, safety, or compliance
+decisions.

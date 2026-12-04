@@ -1,0 +1,5 @@
+job_title,category_id,subcategory_id,company_name,required_workers_count,stipend_amount,employment_type,working_shift,duration,work_location,skills_required,experience_required
+Commercial Facility Sanitation & Operations Crew,general,cleaner,Apex Facilities India Pvt Ltd,8,₹750 / day,Contract,Morning Shift (6 AM - 2 PM),1 Month,Whitefield Bengaluru,"Deep Sanitization, Facility Care, Hygiene Standards",1 Year
+Metro Line Industrial Electricians & Wiremen,construction,electrician,Larsen & Infra Builders Ltd,5,₹1100 / day,Contract,Day Shift (8 AM - 5 PM),3 Months,Electronic City Bengaluru,"3-Phase Wiring, Circuit Breakers, Industrial Conduit",2 Years
+E-Commerce Last-Mile Fleet Delivery Associates,logistics,delivery_exec,QuickLogistics Express Ltd,6,₹900 / day,Full Time,Rotational Shifts,2 Months,Koramangala Bengaluru,"Route Navigation, 2-Wheeler License, Package Dispatch",1 Year
+Full-Stack Web Application Developers,it_software,software_dev,TechNova Cloud Systems Ltd,3,₹45000 / month,Contract,Flexible (Hybrid),6 Months,Indiranagar Bengaluru,"React.js, Node.js, PostgreSQL, REST APIs",2 Years

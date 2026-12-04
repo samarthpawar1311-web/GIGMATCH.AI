@@ -1,0 +1,12 @@
+node_modules/
+**/node_modules/
+**/.env
+.env
+dist/
+**/dist/
+coverage/
+*.log
+backend/server/uploads/*
+!backend/server/uploads/.gitkeep
+.DS_Store
+.vercel

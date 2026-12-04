@@ -1,0 +1,231 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  BUSINESS
+  TALENT
+  ADMIN
+
+  @@map("user_role")
+}
+
+model Worker {
+  id                 String         @id @default(cuid()) @db.VarChar(50)
+  name               String         @db.VarChar(255)
+  contact            String?        @db.VarChar(50)
+  avatar             String?        @db.VarChar(10)
+  categoryId         String         @map("category_id") @db.VarChar(50)
+  subcategoryId      String?        @map("subcategory_id") @db.VarChar(50)
+  preferredRole      String?        @map("preferred_role") @db.VarChar(255)
+  education          String?        @db.VarChar(255)
+  institute          String?        @db.VarChar(255)
+  candidateReference String?        @unique @map("candidate_reference") @db.VarChar(50)
+  location           String?        @db.VarChar(255)
+  experienceYears    Decimal?       @default(1.0) @map("experience_years") @db.Decimal(4, 1)
+  rating             Decimal?       @db.Decimal(3, 2)
+  completedGigs      Int?           @default(0) @map("completed_gigs")
+  skills             Json           @default("[]")
+  availability       String?        @db.VarChar(100)
+  expectedWage       String?        @map("expected_wage") @db.VarChar(100)
+  verified           Boolean        @default(false)
+  resumeUploaded     Boolean        @default(false) @map("resume_uploaded")
+  resumeFile         String?        @map("resume_file") @db.VarChar(255)
+  resumeData         Json?          @map("resume_data")
+  metrics            Json           @default("{}")
+  categoryData       Json?          @map("category_data")
+  extraData          Json?          @map("extra_data")
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamp(3)
+  applications      Application[]
+  contracts         Contract[]
+  attendance        Attendance[]
+  users             User[]
+  notifications Notification[]
+
+  @@index([categoryId], map: "idx_workers_category")
+  @@index([location], map: "idx_workers_location")
+  @@map("workers")
+}
+
+model Job {
+  id                 String        @id @default(cuid()) @db.VarChar(50)
+  title              String        @db.VarChar(255)
+  categoryId         String        @map("category_id") @db.VarChar(50)
+  subcategoryId      String?       @map("subcategory_id") @db.VarChar(50)
+  company            String        @default("") @db.VarChar(255)
+  companyId          String?       @map("company_id") @db.VarChar(50)
+  wageType           String?       @default("Daily Wage") @map("wage_type") @db.VarChar(50)
+  stipend            String        @default("") @db.VarChar(100)
+  requiredCount      Int           @default(1) @map("required_count")
+  hiredCount         Int           @default(0) @map("hired_count")
+  duration           String?       @db.VarChar(100)
+  location           String        @default("") @db.VarChar(255)
+  experienceRequired String?       @map("experience_required") @db.VarChar(100)
+  skillsRequired     Json          @default("[]") @map("skills_required")
+  shift              String?       @db.VarChar(100)
+  employmentType     String?       @default("Contract") @map("employment_type") @db.VarChar(100)
+  joiningDate        DateTime?     @map("joining_date") @db.Date
+  status             String?       @default("Active Hiring") @db.VarChar(50)
+  description        String?       @db.Text
+  attachments        Json          @default("[]")
+  candidatesCount    Int?          @map("candidates_count")
+  categoryData       Json?         @map("category_data")
+  extraData          Json?         @map("extra_data")
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamp(3)
+  applications      Application[]
+  contracts         Contract[]
+  attendance        Attendance[]
+  notifications Notification[]
+  companyProfile    Company?      @relation(fields: [companyId], references: [id], onDelete: SetNull)
+
+  @@index([categoryId], map: "idx_jobs_category")
+  @@index([companyId], map: "idx_jobs_company")
+  @@index([status], map: "idx_jobs_status")
+  @@map("jobs")
+}
+
+model Application {
+  id              String   @id @default(cuid()) @db.VarChar(50)
+  jobId           String?  @map("job_id") @db.VarChar(50)
+  candidateId     String?  @map("candidate_id") @db.VarChar(50)
+  status          String   @default("applied") @db.VarChar(50)
+  appliedAt       DateTime @default(dbgenerated("CURRENT_DATE")) @map("applied_at") @db.Date
+  statusUpdatedAt DateTime @default(dbgenerated("CURRENT_DATE")) @map("status_updated_at") @db.Date
+  notes           String?  @db.Text
+  extraData       Json?    @map("extra_data")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamp(3)
+  job             Job?     @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  candidate       Worker?  @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@index([jobId], map: "idx_applications_job")
+  @@index([candidateId], map: "idx_applications_candidate")
+  @@index([status], map: "idx_applications_status")
+  @@map("applications")
+  notifications Notification[]
+}
+
+model Contract {
+  id               String   @id @default(cuid()) @db.VarChar(50)
+  jobId            String?  @map("job_id") @db.VarChar(50)
+  candidateId      String?  @map("candidate_id") @db.VarChar(50)
+  candidateName    String   @map("candidate_name") @db.VarChar(255)
+  title            String   @db.VarChar(255)
+  client           String   @db.VarChar(255)
+  stipend          String   @db.VarChar(100)
+  escrowLocked     String   @map("escrow_locked") @db.VarChar(100)
+  startDate        DateTime @default(dbgenerated("CURRENT_DATE")) @map("start_date") @db.Date
+  currentMilestone String?  @map("current_milestone") @db.VarChar(255)
+  milestones       Json     @default("[]")
+  status           String?  @db.VarChar(50)
+  extraData        Json?    @map("extra_data")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamp(3)
+  job              Job?     @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  candidate        Worker?  @relation(fields: [candidateId], references: [id], onDelete: SetNull)
+
+  @@map("contracts")
+}
+
+model Attendance {
+  id                String   @id @default(cuid()) @db.VarChar(50)
+  workerId          String?  @map("worker_id") @db.VarChar(50)
+  workerName        String   @map("worker_name") @db.VarChar(255)
+  jobId             String?  @map("job_id") @db.VarChar(50)
+  date              DateTime @default(dbgenerated("CURRENT_DATE"))@db.Date
+  shift             String   @db.VarChar(100)
+  status            String   @default("Present") @db.VarChar(50)
+  hoursWorked       Decimal? @default(8.0) @map("hours_worked") @db.Decimal(4, 1)
+  dailyWage         Decimal? @default(750.00) @map("daily_wage") @db.Decimal(10, 2)
+  checkInTime       String?  @map("check_in_time") @db.VarChar(20)
+  checkOutTime      String?  @map("check_out_time") @db.VarChar(20)
+  supervisorApproved Boolean @default(true) @map("supervisor_approved")
+  extraData         Json?    @map("extra_data")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamp(3)
+  worker            Worker?  @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  job               Job?     @relation(fields: [jobId], references: [id], onDelete: SetNull)
+
+  @@index([workerId], map: "idx_attendance_worker")
+  @@index([date], map: "idx_attendance_date")
+  @@map("attendance")
+}
+
+model Verification {
+  id        String   @id @default(cuid()) @db.VarChar(50)
+  entity    String   @db.VarChar(255)
+  type      String   @db.VarChar(100)
+  regNumber String   @map("reg_number") @db.VarChar(100)
+  documents Json     @default("[]")
+  fraudRisk String?  @default("Not checked - manual review") @map("fraud_risk") @db.VarChar(50)
+  submitted String?  @default("Today") @db.VarChar(100)
+  status    String?  @default("Pending") @db.VarChar(50)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamp(3)
+  extraData Json?    @map("extra_data")
+
+  @@map("verifications")
+}
+
+model Company {
+  id             String          @id @default(cuid()) @db.VarChar(50)
+  name           String          @unique @db.VarChar(255)
+  type           String          @default("Enterprise Employer") @db.VarChar(100)
+  regNumber      String?         @map("reg_number") @db.VarChar(100)
+  location       String?         @db.VarChar(255)
+  verificationId String?         @unique @map("verification_id") @db.VarChar(50)
+  matchWeights   Json?           @map("match_weights")
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamp(3)
+  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamp(3)
+  domains        CompanyDomain[]
+  users          User[]
+  jobs           Job[]
+
+  @@map("companies")
+}
+
+model CompanyDomain {
+  id        String   @id @default(cuid()) @db.VarChar(50)
+  companyId String   @map("company_id") @db.VarChar(50)
+  domainId  String   @map("domain_id") @db.VarChar(50)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamp(3)
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, domainId], map: "uq_company_domain")
+  @@index([domainId], map: "idx_company_domains_domain")
+  @@map("company_domains")
+}
+
+model User {
+  id           String   @id @default(cuid()) @db.VarChar(50)
+  email        String   @unique @db.VarChar(255)
+  phoneNumber  String?  @unique @map("phone_number") @db.VarChar(50)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  role         UserRole
+  workerId     String?  @unique @map("worker_id") @db.VarChar(50)
+  companyId    String?  @map("company_id") @db.VarChar(50)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamp(3)
+  worker       Worker?  @relation(fields: [workerId], references: [id], onDelete: SetNull)
+  company      Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+
+  @@index([companyId], map: "idx_users_company")
+  @@map("users")
+}
+
+model Notification {
+  id            String      @id @default(cuid()) @db.VarChar(50)
+  workerId      String      @map("worker_id") @db.VarChar(50)
+  type          String      @db.VarChar(50)
+  title         String      @db.VarChar(255)
+  message       String      @db.Text
+  jobId         String?     @map("job_id") @db.VarChar(50)
+  applicationId String?     @map("application_id") @db.VarChar(50)
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamp(3)
+
+  worker        Worker      @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  job           Job?        @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  application   Application? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+
+  @@index([workerId], map: "idx_notifications_worker")
+  @@map("notifications")
+}
