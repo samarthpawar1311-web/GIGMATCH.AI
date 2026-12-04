@@ -1,6 +1,5 @@
 import path from "node:path";
 import mammoth from "mammoth";
-import { PDFParse } from "pdf-parse";
 import { z } from "zod";
 
 export const resumeDataSchema = z.object({
@@ -53,6 +52,7 @@ export async function extractResumeText(filename, buffer) {
   }
 
   if (extension === ".pdf") {
+    const { PDFParse } = await import("pdf-parse");
     const parser = new PDFParse({ data: buffer });
     try {
       const result = await parser.getText();
