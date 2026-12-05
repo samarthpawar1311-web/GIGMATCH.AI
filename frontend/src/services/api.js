@@ -637,6 +637,14 @@ export const api = {
     });
   },
 
+  async changeCompanyPassword({ currentPassword, newPassword }) {
+    return request("/auth/change-password", {
+      method: "POST",
+      headers: getCompanyAuthHeaders(),
+      body: JSON.stringify({ currentPassword, newPassword })
+    });
+  },
+
   // --- Candidate (Talent) Authentication ---
   getCandidateToken() {
     return globalThis.localStorage?.getItem(CANDIDATE_TOKEN_KEY) || "";
@@ -669,6 +677,13 @@ export const api = {
     return request("/auth/me-candidate", {
       method: "GET",
       headers: getCandidateAuthHeaders()
+    });
+  },
+  async changeCandidatePassword({ currentPassword, newPassword }) {
+    return request("/auth/change-password", {
+      method: "POST",
+      headers: getCandidateAuthHeaders(),
+      body: JSON.stringify({ currentPassword, newPassword })
     });
   },
 

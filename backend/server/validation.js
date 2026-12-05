@@ -196,6 +196,10 @@ export const requestSchemas = {
     email: z.string().trim().email(),
     password: z.string().min(1)
   }),
+  changePasswordBody: objectBody({
+    currentPassword: z.string().min(1),
+    newPassword: z.string().min(6)
+  }),
   registerCandidateBody: objectBody({
     name: z.string().trim().min(1),
     email: z.string().trim().email(),

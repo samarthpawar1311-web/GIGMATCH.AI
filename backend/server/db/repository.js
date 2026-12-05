@@ -1460,6 +1460,18 @@ async bulkUpdateApplications(ids, status) {
         }
       });
     },
+    async findUserById(userId) {
+      if (!userId) return null;
+      return client().user.findUnique({ where: { id: userId } });
+    },
+    async updateUserPassword(userId, passwordHash) {
+      if (!userId || !passwordHash) return null;
+      return client().user.update({
+        where: { id: userId },
+        data: { passwordHash },
+        select: { id: true, email: true, role: true, companyId: true, workerId: true }
+      });
+    },
     async getWorkerById(workerId) {
       if (!workerId) return null;
       const record = await client().worker.findUnique({ where: { id: workerId } });

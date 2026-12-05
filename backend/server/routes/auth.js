@@ -291,4 +291,46 @@ export default async function authRoutes(app) {
       }
     });
   });
+
+  app.post("/auth/change-password", {
+    preHandler: [app.authenticate],
+    config: { zod: { body: requestSchemas.changePasswordBody } }
+  }, async (request, reply) => {
+    const userId = request.user?.userId;
+    const email = request.user?.email;
+    const user = (userId && typeof app.repository.findUserById === "function"
+      ? await app.repository.findUserById(userId)
+      : null) || (email && typeof app.repository.findUserByEmail === "function"
+      ? await app.repository.findUserByEmail(email)
+      : null);
+
+    if (!user || !verifyPassword(request.body.currentPassword, user.passwordHash)) {
+      return reply.code(401).send({
+        success: false,
+        error: "Current password is incorrect"
+      });
+    }
+
+    if (request.body.newPassword === request.body.currentPassword) {
+      return reply.code(400).send({
+        success: false,
+        error: "New password must be different from your current password"
+      });
+    }
+
+    if (typeof app.repository.updateUserPassword !== "function") {
+      return reply.code(503).send({
+        success: false,
+        error: "Password update is unavailable right now"
+      });
+    }
+
+    const updatedHash = hashPassword(request.body.newPassword);
+    await app.repository.updateUserPassword(user.id, updatedHash);
+
+    return reply.send({
+      success: true,
+      message: "Password updated successfully"
+    });
+  });
 }

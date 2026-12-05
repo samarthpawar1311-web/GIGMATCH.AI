@@ -4,7 +4,7 @@ import {
   BrainCircuit, Sparkles, Users, Scale, FileText,
   Kanban, UploadCloud, FileSpreadsheet, CalendarCheck, Paperclip,
   ChevronDown, ChevronRight, ArrowLeft, Briefcase, Download, LogOut, LogIn, Building2, SlidersHorizontal, Search,
-  Eye, EyeOff, RefreshCw, AlertCircle
+  Eye, EyeOff, RefreshCw, AlertCircle, KeyRound
 } from "lucide-react";
 import { DEFAULT_MATCH_WEIGHTS, buildCorpusIdfMap, evaluateCandidateForJob, normalizeWeightsTo100 } from "../utils/matchingEngine.js";
 import { buildCompanyCategoryBreakdown, filterApplicationRowsByCategory } from "../utils/categoryBreakdown.js";
@@ -20,6 +20,7 @@ import AttendanceModal from "./AttendanceModal.jsx";
 import DomainMultiSelect from "./DomainMultiSelect.jsx";
 import MatchWeightsEditor from "./MatchWeightsEditor.jsx";
 import HiringWorkflowModal from "./HiringWorkflowModal.jsx";
+import ChangePasswordModal from "./ChangePasswordModal.jsx";
 
 export default function BusinessPortal({ 
   companySession = null,
@@ -81,6 +82,8 @@ export default function BusinessPortal({
   const [draftWeights, setDraftWeights] = useState(company?.matchWeights || DEFAULT_MATCH_WEIGHTS);
   const [weightsSaveError, setWeightsSaveError] = useState("");
   const [isSavingWeights, setIsSavingWeights] = useState(false);
+
+  const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
 
   const [selectedJobId, setSelectedJobId] = useState(jobs[0]?.id || "");
   const [selectedCategory, setSelectedCategory] = useState(null);
@@ -690,6 +693,15 @@ export default function BusinessPortal({
                     <span>Compare Candidates</span>
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  onClick={() => setIsChangePasswordOpen(true)}
+                  className="w-full text-left px-3.5 py-2 text-xs hover:bg-slate-50 flex items-center space-x-2 text-slate-700 hover:text-indigo-600 font-medium cursor-pointer"
+                >
+                  <KeyRound className="w-3.5 h-3.5 text-indigo-500" />
+                  <span>Change Password</span>
+                </button>
 
                 <div className="border-t border-slate-100 my-1"></div>
 
@@ -1736,6 +1748,17 @@ export default function BusinessPortal({
             await onManageWorkflow(type, applicationId, payload);
           }
         }}
+      />
+
+      {/* Change Company Password Modal */}
+      <ChangePasswordModal
+        isOpen={isChangePasswordOpen}
+        onClose={() => setIsChangePasswordOpen(false)}
+        title="Change Company Password"
+        accountLabel={companySession?.user?.email || company?.name}
+        accent="indigo"
+        onSubmitPassword={(payload) => api.changeCompanyPassword(payload)}
+        onSuccess={() => onNotify?.("Company password updated successfully.")}
       />
 
     </div>
