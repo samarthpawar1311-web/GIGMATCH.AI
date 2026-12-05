@@ -196,6 +196,61 @@ function statusNotification(status, jobTitle) {
   return title ? { type: String(status).toUpperCase(), title, message } : null;
 }
 
+function validateCompanyStageTransition(existing, targetStatus) {
+  const from = String(existing?.status || "applied").toLowerCase();
+  const to = String(targetStatus || "").toLowerCase();
+  if (!to || from === to) return;
+
+  const extra = existing?.extraData && typeof existing.extraData === "object" ? existing.extraData : {};
+  const interviewState = extra.interviewDetails?.state || null;
+  const offerState = extra.offerDetails?.state || null;
+
+  const badTransition = (message) => {
+    const error = new Error(message);
+    error.statusCode = 400;
+    throw error;
+  };
+
+  if (from === "hired" || from === "offer_accepted") {
+    badTransition("An already hired candidate cannot be moved backwards.");
+  }
+
+  if (from === "offer_declined" || from === "withdrawn" || from === "rejected") {
+    if (["selected", "offer_sent", "hired", "offer_accepted"].includes(to)) {
+      badTransition("Candidate declined, withdrew, or was rejected and cannot be moved forward.");
+    }
+  }
+
+  if (to === "hired" || to === "offer_accepted") {
+    if (offerState !== "accepted") {
+      badTransition("Cannot mark candidate as Hired directly. Send an offer and wait for the candidate to accept it.");
+    }
+  }
+
+  if (from === "offer_sent") {
+    badTransition("Offer is awaiting candidate reply. Wait for the candidate to accept, negotiate, or decline.");
+  }
+
+  if (from === "interview" && to !== "rejected") {
+    if (interviewState !== "confirmed") {
+      if (interviewState === "invite_accepted") {
+        badTransition("Candidate accepted the interview invite. Send a date, time, and place and wait for confirmation first.");
+      }
+      if (interviewState === "negotiating") {
+        badTransition("Candidate requested an interview reschedule. Review and confirm the slot before moving forward.");
+      }
+      if (interviewState === "declined") {
+        badTransition("Candidate declined the interview and cannot be moved forward.");
+      }
+      badTransition("Waiting for candidate to accept and confirm the interview time & place before moving forward.");
+    }
+  }
+
+  if (["applied", "shortlisted"].includes(from) && ["selected", "offer_sent"].includes(to)) {
+    badTransition("Candidate must complete and confirm the interview stage before moving to Selected or Offer Sent.");
+  }
+}
+
 function verificationData(verification) {
   return compact({
     id: verification.id,
@@ -227,6 +282,7 @@ const jobFromDb = record => apiRecord(record, [
   "attachments", "candidatesCount", "categoryData", "createdAt"
 ], { dateFields: ["joiningDate"], numberFields: ["requiredCount", "hiredCount", "candidatesCount"], dateTimeFields: ["createdAt"] });
 const companyFromDb = record => record ? ({
+  ...(record.extraData && typeof record.extraData === "object" ? record.extraData : {}),
   id: record.id,
   name: record.name,
   type: record.type,
@@ -235,6 +291,7 @@ const companyFromDb = record => record ? ({
   verificationId: record.verificationId ?? null,
   domains: Array.isArray(record.domains) ? record.domains.map(d => d.domainId) : [],
   matchWeights: record.matchWeights ?? null,
+  extraData: record.extraData ?? null,
   createdAt: record.createdAt instanceof Date ? record.createdAt.toISOString() : record.createdAt,
   updatedAt: record.updatedAt instanceof Date ? record.updatedAt.toISOString() : record.updatedAt
 }) : null;
@@ -252,6 +309,12 @@ const attendanceFromDb = record => apiRecord(record, [
 const verificationFromDb = record => apiRecord(record, [
   "id", "entity", "type", "regNumber", "documents", "fraudRisk", "submitted", "status", "updatedAt"
 ], { dateTimeFields: ["updatedAt"] });
+const supportTicketFromDb = record => apiRecord(record, [
+  "id", "workerId", "companyId", "category", "subject", "description", "status", "createdAt", "updatedAt"
+], { dateTimeFields: ["createdAt", "updatedAt"] });
+const aiAuditLogFromDb = record => apiRecord(record, [
+  "id", "actorRole", "actorId", "actionType", "targetType", "targetId", "summary", "payload", "createdAt"
+], { dateTimeFields: ["createdAt"] });
 
 export function createRepository(prismaClient) {
   const client = () => typeof prismaClient === "function" ? prismaClient() : prismaClient;
@@ -298,6 +361,31 @@ export function createRepository(prismaClient) {
     },
     async addWorker(worker) {
       return addWorkerWith(client(), worker);
+    },
+    async updateWorkerProfile(workerId, patch = {}) {
+      const database = client();
+      const existing = await database.worker.findUnique({ where: { id: workerId } });
+      if (!existing) return null;
+      const skillsArray = patch.skills !== undefined
+        ? (Array.isArray(patch.skills) ? patch.skills : String(patch.skills).split(",").map(s => s.trim()).filter(Boolean))
+        : undefined;
+      const expNum = patch.experienceYears !== undefined ? Number(patch.experienceYears) : undefined;
+      const updated = await database.worker.update({
+        where: { id: workerId },
+        data: compact({
+          name: patch.name !== undefined ? String(patch.name).trim() : undefined,
+          contact: patch.contact !== undefined ? String(patch.contact).trim() : undefined,
+          categoryId: patch.categoryId !== undefined ? String(patch.categoryId).trim() : undefined,
+          preferredRole: patch.preferredRole !== undefined ? String(patch.preferredRole).trim() : undefined,
+          education: patch.education !== undefined ? String(patch.education).trim() : undefined,
+          location: patch.location !== undefined ? String(patch.location).trim() : undefined,
+          experienceYears: Number.isFinite(expNum) ? expNum : undefined,
+          skills: skillsArray,
+          availability: patch.availability !== undefined ? String(patch.availability).trim() : undefined,
+          expectedWage: patch.expectedWage !== undefined ? String(patch.expectedWage).trim() : undefined
+        })
+      });
+      return workerFromDb(updated);
     },
     async bulkAddWorkers(workers) {
       return client().$transaction(async transaction => {
@@ -385,6 +473,33 @@ export function createRepository(prismaClient) {
         return added;
       });
     },
+    async updateJob(jobId, patch = {}) {
+      const database = client();
+      const existing = await database.job.findUnique({ where: { id: jobId } });
+      if (!existing) return null;
+      const updateData = compact({
+        title: patch.title !== undefined ? String(patch.title).trim() : undefined,
+        categoryId: patch.categoryId !== undefined ? String(patch.categoryId).trim() : undefined,
+        subcategoryId: patch.subcategoryId !== undefined ? patch.subcategoryId : undefined,
+        wageType: patch.wageType !== undefined ? patch.wageType : undefined,
+        stipend: patch.stipend !== undefined ? String(patch.stipend).trim() : undefined,
+        requiredCount: patch.requiredCount !== undefined ? Number(patch.requiredCount) : undefined,
+        hiredCount: patch.hiredCount !== undefined ? Number(patch.hiredCount) : undefined,
+        duration: patch.duration !== undefined ? patch.duration : undefined,
+        location: patch.location !== undefined ? String(patch.location).trim() : undefined,
+        experienceRequired: patch.experienceRequired !== undefined ? String(patch.experienceRequired).trim() : undefined,
+        skillsRequired: Array.isArray(patch.skillsRequired) ? patch.skillsRequired : undefined,
+        shift: patch.shift !== undefined ? String(patch.shift).trim() : undefined,
+        employmentType: patch.employmentType !== undefined ? patch.employmentType : undefined,
+        status: patch.status !== undefined ? String(patch.status).trim() : undefined,
+        description: patch.description !== undefined ? String(patch.description).trim() : undefined
+      });
+      const updated = await database.job.update({
+        where: { id: jobId },
+        data: updateData
+      });
+      return jobFromDb(updated);
+    },
     async getApplications(filter = {}) {
       const where = {};
       if (filter.jobId) where.jobId = filter.jobId;
@@ -423,6 +538,19 @@ export function createRepository(prismaClient) {
       }
       return createApplicationIn(database, { ...application, status: "applied", appliedAt: new Date(), statusUpdatedAt: new Date() });
     },
+    async withdrawApplication(applicationId, ownerWorkerId = null) {
+      const database = client();
+      const existing = await database.application.findUnique({ where: { id: applicationId } });
+      if (!existing) return { status: "not_found" };
+      if (ownerWorkerId && existing.candidateId !== ownerWorkerId) {
+        return { status: "forbidden" };
+      }
+      if (String(existing.status || "").toLowerCase() !== "applied") {
+        return { status: "cannot_withdraw" };
+      }
+      await database.application.delete({ where: { id: applicationId } });
+      return { status: "deleted", id: applicationId };
+    },
     async updateApplicationStatus(id, status, notes = "") {
   return client().$transaction(async transaction => {
     const existing = await transaction.application.findUnique({
@@ -432,12 +560,18 @@ export function createRepository(prismaClient) {
 
     if (!existing) return null;
 
-    // Prevent changing an already hired candidate back to shortlisted.
-    if (
-      existing.status.toLowerCase() === "hired" &&
-      status.toLowerCase() !== "hired"
-    ) {
-      throw new Error("An already hired candidate cannot be moved backwards.");
+    validateCompanyStageTransition(existing, status);
+
+    const nextExtra = existing.extraData && typeof existing.extraData === "object" ? { ...existing.extraData } : {};
+    if (String(status).toLowerCase() === "interview" && !nextExtra.interviewDetails) {
+      const now = new Date().toISOString();
+      nextExtra.interviewDetails = {
+        state: "invite_sent",
+        notes: notes || "",
+        candidateProposal: null,
+        updatedAt: now,
+        history: [{ actor: "company", action: "invite_sent", summary: "Sent interview shortlist invitation", at: now }]
+      };
     }
 
     const updated = await transaction.application.update({
@@ -445,7 +579,8 @@ export function createRepository(prismaClient) {
       data: {
         status,
         statusUpdatedAt: new Date(),
-        notes: notes || undefined
+        notes: notes || undefined,
+        ...(Object.keys(nextExtra).length > 0 ? { extraData: nextExtra } : {})
       }
     });
 
@@ -744,6 +879,20 @@ export function createRepository(prismaClient) {
         let savedContract = linkedContract ? contractFromDb(linkedContract) : null;
 
         if (action === "send" || action === "counter") {
+          const currentStatus = String(existing.status || "applied").toLowerCase();
+          const interviewState = extra.interviewDetails?.state || null;
+          if (action === "send") {
+            if (["applied", "shortlisted"].includes(currentStatus)) {
+              const error = new Error("Candidate must complete and confirm an interview before receiving an offer.");
+              error.statusCode = 400;
+              throw error;
+            }
+            if (currentStatus === "interview" && interviewState !== "confirmed") {
+              const error = new Error("Wait for the candidate to confirm the interview time & place before sending an offer.");
+              error.statusCode = 400;
+              throw error;
+            }
+          }
           const stipend = String(payload.stipend || prev.stipend || getJobPayText(job) || candidate?.expectedWage || "To be agreed").trim();
           const joiningDate = String(payload.joiningDate || prev.joiningDate || job?.joiningDate || new Date().toISOString().slice(0, 10)).trim();
           const location = String(payload.location || prev.location || job?.location || "").trim();
@@ -1057,26 +1206,36 @@ async bulkUpdateApplications(ids, status) {
       include: { job: true, candidate: true }
     });
 
-    // Do not move already hired candidates backwards.
-    const eligibleRecords = existingRecords.filter(record =>
-      record.status.toLowerCase() !== "hired" ||
-      status.toLowerCase() === "hired"
-    );
+    for (const record of existingRecords) {
+      validateCompanyStageTransition(record, status);
+    }
 
-    const eligibleIds = eligibleRecords.map(record => record.id);
+    const eligibleIds = existingRecords.map(record => record.id);
+    const nowIso = new Date().toISOString();
 
-    if (eligibleIds.length > 0) {
-      await transaction.application.updateMany({
-        where: { id: { in: eligibleIds } },
+    for (const record of existingRecords) {
+      const nextExtra = record.extraData && typeof record.extraData === "object" ? { ...record.extraData } : {};
+      if (String(status).toLowerCase() === "interview" && !nextExtra.interviewDetails) {
+        nextExtra.interviewDetails = {
+          state: "invite_sent",
+          notes: "",
+          candidateProposal: null,
+          updatedAt: nowIso,
+          history: [{ actor: "company", action: "invite_sent", summary: "Sent interview shortlist invitation", at: nowIso }]
+        };
+      }
+      await transaction.application.update({
+        where: { id: record.id },
         data: {
           status,
-          statusUpdatedAt: new Date()
+          statusUpdatedAt: new Date(),
+          ...(Object.keys(nextExtra).length > 0 ? { extraData: nextExtra } : {})
         }
       });
     }
 
     // Create one worker notification for each real status transition.
-    for (const record of eligibleRecords) {
+    for (const record of existingRecords) {
       const notification = statusNotification(status, record.job?.title || "the position");
       if (notification && record.candidateId && record.status.toLowerCase() !== status.toLowerCase()) {
         await transaction.notification.create({
@@ -1295,7 +1454,82 @@ async bulkUpdateApplications(ids, status) {
       if (!normalizedEmail) return null;
       return client().user.findUnique({
         where: { email: normalizedEmail },
-        include: { company: { include: { domains: true } } }
+        include: {
+          company: { include: { domains: true } },
+          worker: true
+        }
+      });
+    },
+    async getWorkerById(workerId) {
+      if (!workerId) return null;
+      const record = await client().worker.findUnique({ where: { id: workerId } });
+      return record ? workerFromDb(record) : null;
+    },
+    async registerCandidateAccount({
+      name,
+      email,
+      phoneNumber = null,
+      passwordHash,
+      categoryId = "general",
+      preferredRole = "",
+      location = "",
+      experienceYears = 0,
+      skills = []
+    }) {
+      const normalizedEmail = String(email || "").trim().toLowerCase();
+      const normalizedPhone = phoneNumber ? String(phoneNumber).trim() : null;
+      return client().$transaction(async transaction => {
+        const existingEmail = await transaction.user.findUnique({ where: { email: normalizedEmail } });
+        if (existingEmail) {
+          const error = new Error("An account with this email already exists.");
+          error.statusCode = 409;
+          throw error;
+        }
+        if (normalizedPhone) {
+          const existingPhone = await transaction.user.findUnique({ where: { phoneNumber: normalizedPhone } });
+          if (existingPhone) {
+            const error = new Error("An account with this phone number already exists.");
+            error.statusCode = 409;
+            throw error;
+          }
+        }
+        const createdWorker = await transaction.worker.create({
+          data: workerData({
+            name: String(name || "").trim(),
+            contact: normalizedPhone || undefined,
+            categoryId: categoryId || "general",
+            preferredRole: preferredRole || "Workforce Associate",
+            location: location || "",
+            experienceYears: Number(experienceYears) || 0,
+            skills: Array.isArray(skills) ? skills : []
+          })
+        });
+        const user = await transaction.user.create({
+          data: {
+            email: normalizedEmail,
+            phoneNumber: normalizedPhone,
+            passwordHash,
+            role: "TALENT",
+            workerId: createdWorker.id
+          }
+        });
+        return {
+          user: {
+            id: user.id,
+            email: user.email,
+            role: user.role,
+            workerId: user.workerId
+          },
+          worker: workerFromDb(createdWorker)
+        };
+      });
+    },
+    async upsertSeedUser({ email, passwordHash, role, workerId = null }) {
+      const normalizedEmail = String(email || "").trim().toLowerCase();
+      return client().user.upsert({
+        where: { email: normalizedEmail },
+        create: { email: normalizedEmail, passwordHash, role, workerId },
+        update: { passwordHash, role, workerId }
       });
     },
     async getCompanyById(companyId) {
@@ -1470,6 +1704,46 @@ async bulkUpdateApplications(ids, status) {
       });
       return companyFromDb(updated);
     },
+    async updateCompanyProfile(companyId, patch = {}) {
+      const database = client();
+      const existing = await database.company.findUnique({
+        where: { id: companyId },
+        include: { domains: true }
+      });
+      if (!existing) return null;
+
+      if (patch.name && String(patch.name).trim() !== existing.name) {
+        const conflict = await database.company.findUnique({ where: { name: String(patch.name).trim() } });
+        if (conflict && conflict.id !== companyId) {
+          const err = new Error(`Company name "${patch.name}" is already registered.`);
+          err.statusCode = 409;
+          throw err;
+        }
+      }
+
+      const prevExtra = existing.extraData && typeof existing.extraData === "object" ? { ...existing.extraData } : {};
+      const nextExtra = compact({
+        ...prevExtra,
+        description: patch.description !== undefined ? String(patch.description).trim() : prevExtra.description,
+        contact: patch.contact !== undefined ? String(patch.contact).trim() : prevExtra.contact,
+        website: patch.website !== undefined ? String(patch.website).trim() : prevExtra.website,
+        primaryDomain: patch.primaryDomain !== undefined ? String(patch.primaryDomain).trim() : prevExtra.primaryDomain,
+        hiringPreferences: patch.hiringPreferences !== undefined ? patch.hiringPreferences : prevExtra.hiringPreferences
+      });
+
+      const updated = await database.company.update({
+        where: { id: companyId },
+        data: compact({
+          name: patch.name !== undefined ? String(patch.name).trim() : undefined,
+          type: patch.type !== undefined ? String(patch.type).trim() : undefined,
+          regNumber: patch.regNumber !== undefined ? String(patch.regNumber).trim() : undefined,
+          location: patch.location !== undefined ? String(patch.location).trim() : undefined,
+          extraData: Object.keys(nextExtra).length ? nextExtra : undefined
+        }),
+        include: { domains: true }
+      });
+      return companyFromDb(updated);
+    },
     async getCompanyScopedJobs(companyId, companyName, filter = {}) {
       const ownershipWhere = {
         OR: [
@@ -1640,6 +1914,96 @@ async bulkUpdateApplications(ids, status) {
         if (app.job.companyId) return app.job.companyId === companyId;
         return Boolean(companyName && app.job.company === companyName);
       });
+    },
+    async createSupportTicket(ticket) {
+      const database = client();
+      if (!database.supportTicket) {
+        return { id: `tkt_${Date.now()}`, ...ticket, status: ticket.status || "Open", createdAt: new Date().toISOString() };
+      }
+      const created = await database.supportTicket.create({
+        data: compact({
+          workerId: ticket.workerId,
+          companyId: ticket.companyId,
+          category: ticket.category || "General Support",
+          subject: ticket.subject,
+          description: ticket.description,
+          status: ticket.status || "Open",
+          extraData: ticket.extraData
+        })
+      });
+      return supportTicketFromDb(created);
+    },
+    async getSupportTickets({ workerId, companyId } = {}) {
+      const database = client();
+      if (!database.supportTicket) return [];
+      const where = compact({ workerId, companyId });
+      const records = await database.supportTicket.findMany({
+        where: Object.keys(where).length ? where : undefined,
+        orderBy: { createdAt: "desc" }
+      });
+      return records.map(supportTicketFromDb);
+    },
+    async createAiAuditLog(entry) {
+      const database = client();
+      if (!database.aiAuditLog) return null;
+      const created = await database.aiAuditLog.create({
+        data: compact({
+          actorRole: entry.actorRole,
+          actorId: entry.actorId,
+          actionType: entry.actionType,
+          targetType: entry.targetType,
+          targetId: entry.targetId,
+          summary: entry.summary,
+          payload: entry.payload
+        })
+      });
+      return aiAuditLogFromDb(created);
+    },
+    async getAiAuditLogs({ actorId, actorRole } = {}) {
+      const database = client();
+      if (!database.aiAuditLog) return [];
+      const where = compact({ actorId, actorRole });
+      const records = await database.aiAuditLog.findMany({
+        where: Object.keys(where).length ? where : undefined,
+        orderBy: { createdAt: "desc" },
+        take: 50
+      });
+      return records.map(aiAuditLogFromDb);
+    },
+    async saveWorkerInterviewAttempt(workerId, attempt) {
+      const database = client();
+      const worker = await database.worker.findUnique({ where: { id: workerId } });
+      if (!worker) return [];
+      const extraData = worker.extraData && typeof worker.extraData === "object" ? { ...worker.extraData } : {};
+      const existing = Array.isArray(extraData.interviewHistory) ? extraData.interviewHistory : [];
+      const updatedHistory = [{ ...attempt, recordedAt: new Date().toISOString() }, ...existing].slice(0, 20);
+      await database.worker.update({
+        where: { id: workerId },
+        data: { extraData: { ...extraData, interviewHistory: updatedHistory } }
+      });
+      return updatedHistory;
+    },
+    async updateWorkerLearningProgress(workerId, progressEntry) {
+      const database = client();
+      const worker = await database.worker.findUnique({ where: { id: workerId } });
+      if (!worker) return [];
+      const extraData = worker.extraData && typeof worker.extraData === "object" ? { ...worker.extraData } : {};
+      const existing = Array.isArray(extraData.learningProgress) ? extraData.learningProgress : [];
+      const normalizedSkill = String(progressEntry.skill || "").trim().toLowerCase();
+      const nextList = existing.filter(item => String(item.skill || "").trim().toLowerCase() !== normalizedSkill);
+      const updated = [
+        {
+          skill: progressEntry.skill,
+          status: progressEntry.status || "in_progress",
+          updatedAt: new Date().toISOString()
+        },
+        ...nextList
+      ];
+      await database.worker.update({
+        where: { id: workerId },
+        data: { extraData: { ...extraData, learningProgress: updated } }
+      });
+      return updated;
     },
     async seed(data) {
       return client().$transaction(async transaction => {

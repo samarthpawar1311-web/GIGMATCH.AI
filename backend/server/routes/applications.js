@@ -154,4 +154,27 @@ export default async function applicationRoutes(app) {
       data: result
     };
   });
+
+  app.delete("/applications/:id", async (request, reply) => {
+    const authUser = await getOptionalAuthUser(request);
+    if (authUser?.role === "BUSINESS") {
+      return reply.code(403).send({ success: false, error: "Business accounts cannot withdraw candidate applications." });
+    }
+    const ownerWorkerId = authUser?.role === "TALENT" ? authUser.workerId : null;
+    const outcome = await app.repository.withdrawApplication(request.params.id, ownerWorkerId);
+    if (outcome.status === "not_found") {
+      return reply.code(404).send({ success: false, error: "Application not found" });
+    }
+    if (outcome.status === "forbidden") {
+      return reply.code(403).send({ success: false, error: "You can only withdraw your own application." });
+    }
+    if (outcome.status === "cannot_withdraw") {
+      return reply.code(400).send({ success: false, error: "Only pending applied applications can be withdrawn." });
+    }
+    return {
+      success: true,
+      message: "Application withdrawn successfully",
+      data: { id: outcome.id }
+    };
+  });
 }

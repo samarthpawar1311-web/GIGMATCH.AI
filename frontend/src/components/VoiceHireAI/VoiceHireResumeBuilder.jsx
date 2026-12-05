@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   FileText,
   Download,
@@ -7,8 +7,38 @@ import {
   Save,
   Phone,
   MapPin,
-  ExternalLink
+  ExternalLink,
+  Mail
 } from "lucide-react";
+
+function normalizeListField(val) {
+  if (Array.isArray(val)) return val.map(s => String(s).trim()).filter(Boolean);
+  if (!val) return [];
+  return String(val).split(",").map(s => s.trim()).filter(Boolean);
+}
+
+function mapResumeDataToState(resumeData) {
+  return {
+    name: resumeData?.name || "",
+    phone: resumeData?.phone || "",
+    email: resumeData?.email || "",
+    role: resumeData?.role || resumeData?.preferredRole || "",
+    category: resumeData?.category || "general",
+    location: resumeData?.location || "",
+    experienceYears: resumeData?.experienceYears !== undefined && resumeData?.experienceYears !== null
+      ? String(resumeData.experienceYears)
+      : "",
+    previousJobs: resumeData?.previousJobs || "",
+    skills: normalizeListField(resumeData?.skills),
+    availability: resumeData?.availability || "",
+    education: resumeData?.education || "",
+    certification: resumeData?.certification || "",
+    languages: normalizeListField(resumeData?.languages),
+    achievements: resumeData?.achievements || "",
+    portfolioUrl: resumeData?.portfolioUrl || "",
+    summary: resumeData?.summary || ""
+  };
+}
 
 export default function VoiceHireResumeBuilder({
   resumeData,
@@ -16,34 +46,28 @@ export default function VoiceHireResumeBuilder({
   onClose: _onClose,
   lang: _lang = "en"
 }) {
-  const [data, setData] = useState({
-    name: resumeData?.name || "Ramesh Kumar",
-    phone: resumeData?.phone || "+91 98765 43210",
-    role: resumeData?.role || resumeData?.preferredRole || "Sanitation & Facility Associate",
-    category: resumeData?.category || "general",
-    location: resumeData?.location || "Bengaluru",
-    experienceYears: resumeData?.experienceYears || "2.5",
-    skills: Array.isArray(resumeData?.skills)
-      ? resumeData.skills
-      : (resumeData?.skills ? String(resumeData.skills).split(",").map(s => s.trim()) : ["Deep Sanitization", "Hygiene Compliance", "Material Handling"]),
-    availability: resumeData?.availability || "Morning Shift (Immediate)",
-    education: resumeData?.education || "",
-    certification: resumeData?.certification || "",
-    portfolioUrl: resumeData?.portfolioUrl || "",
-    summary: resumeData?.summary || ""
-  });
-
+  const [data, setData] = useState(() => mapResumeDataToState(resumeData));
   const [isEditing, setIsEditing] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
 
-  const isGeneral = data.category === "general" || ["cleaner", "helper", "loader", "office_boy", "housekeeping", "sanitation", "operations", "support"].some(r => data.role.toLowerCase().includes(r));
-  const _isProfessional = data.category === "it_software" || data.category === "professional" || data.category === "freelance";
+  useEffect(() => {
+    setData(mapResumeDataToState(resumeData));
+    setIsSaved(false);
+  }, [resumeData]);
+
+  const roleLower = (data.role || "").toLowerCase();
+  const isGeneral = data.category === "general" || ["cleaner", "helper", "loader", "office_boy", "housekeeping", "sanitation", "operations", "support"].some(r => roleLower.includes(r));
 
   const handleFieldChange = (field, value) => {
     setData(prev => ({ ...prev, [field]: value }));
+    setIsSaved(false);
   };
 
   const handleSave = () => {
+    if (!data.name.trim()) {
+      setIsEditing(true);
+      return;
+    }
     setIsEditing(false);
     setIsSaved(true);
     if (onSaveToProfile) {
@@ -51,7 +75,6 @@ export default function VoiceHireResumeBuilder({
     }
   };
 
-  // Generate and download printable professional PDF Resume
   const handlePrintDownload = () => {
     const printWindow = window.open("", "_blank");
     if (!printWindow) {
@@ -59,12 +82,13 @@ export default function VoiceHireResumeBuilder({
       return;
     }
 
+    const displayName = data.name || "Applicant Resume";
     const htmlContent = `
       <!DOCTYPE html>
       <html lang="en">
       <head>
         <meta charset="UTF-8">
-        <title>${data.name} - Official Resume</title>
+        <title>${displayName} - Official Resume</title>
         <style>
           @page { size: A4; margin: 15mm; }
           body {
@@ -75,136 +99,58 @@ export default function VoiceHireResumeBuilder({
             padding: 20px;
             background: #fff;
           }
-          .header {
-            border-bottom: 2px solid #3b82f6;
-            padding-bottom: 12px;
-            margin-bottom: 16px;
-          }
-          h1 { margin: 0 0 4px; font-size: 26px; color: #0f172a; text-transform: uppercase; letter-spacing: 0.5px; }
-          .role { font-size: 16px; font-weight: 600; color: #2563eb; margin-bottom: 6px; }
+          .header { border-bottom: 2px solid #3b82f6; padding-bottom: 12px; margin-bottom: 16px; }
+          h1 { margin: 0 0 4px; font-size: 24px; color: #0f172a; text-transform: uppercase; letter-spacing: 0.5px; }
+          .role { font-size: 15px; font-weight: 600; color: #2563eb; margin-bottom: 6px; }
           .contact { font-size: 13px; color: #475569; display: flex; gap: 16px; flex-wrap: wrap; }
-          .badge { background: #e0e7ff; color: #3730a3; padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; }
-          .section { margin-bottom: 18px; }
-          .section-title {
-            font-size: 14px;
-            font-weight: 700;
-            color: #0f172a;
-            text-transform: uppercase;
-            border-bottom: 1px solid #cbd5e1;
-            padding-bottom: 4px;
-            margin-bottom: 8px;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-          }
-          .skills-grid {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 6px;
-          }
-          .skill-pill {
-            background: #f1f5f9;
-            border: 1px solid #e2e8f0;
-            padding: 4px 10px;
-            border-radius: 6px;
-            font-size: 12px;
-            font-weight: 500;
-          }
-          .info-row {
-            display: flex;
-            justify-content: space-between;
-            margin-bottom: 6px;
-            font-size: 13px;
-          }
-          .footer-note {
-            margin-top: 30px;
-            font-size: 11px;
-            color: #94a3b8;
-            text-align: center;
-            border-top: 1px dashed #e2e8f0;
-            padding-top: 8px;
-          }
-          @media print {
-            body { padding: 0; }
-            .no-print { display: none; }
-          }
+          .section { margin-bottom: 16px; }
+          .section-title { font-size: 13px; font-weight: 700; color: #0f172a; text-transform: uppercase; border-bottom: 1px solid #cbd5e1; padding-bottom: 4px; margin-bottom: 8px; }
+          .skills-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+          .skill-pill { background: #f1f5f9; border: 1px solid #cbd5e1; padding: 4px 10px; border-radius: 99px; font-size: 12px; color: #334155; }
+          .info-row { display: flex; margin-bottom: 6px; font-size: 13px; }
+          .info-row strong { width: 170px; color: #475569; }
+          .footer-note { margin-top: 28px; font-size: 11px; color: #94a3b8; text-align: center; border-top: 1px dashed #cbd5e1; padding-top: 10px; }
         </style>
       </head>
       <body>
         <div class="header">
-          <h1>${data.name}</h1>
-          <div class="role">${data.role}</div>
+          <h1>${displayName}</h1>
+          ${data.role ? `<div class="role">${data.role}</div>` : ""}
           <div class="contact">
-            <span>📞 ${data.phone}</span>
-            <span>📍 ${data.location}</span>
-            <span>⏰ ${data.availability}</span>
-            <span class="badge">Generated with VoiceHire</span>
+            ${data.phone ? `<span>📞 ${data.phone}</span>` : ""}
+            ${data.email ? `<span>✉️ ${data.email}</span>` : ""}
+            ${data.location ? `<span>📍 ${data.location}</span>` : ""}
           </div>
         </div>
 
-        <div class="section">
-          <div class="section-title">Professional Summary & Work Readiness</div>
-          <p style="font-size: 13px; margin: 0; color: #334155;">
-            Experienced and reliable ${data.role} with ${data.experienceYears} years of practical field experience. 
-            Demonstrated commitment to work quality, safety guidelines, and workplace reliability in ${data.location}.
-          </p>
-        </div>
-
-        <div class="section">
-          <div class="section-title">Verified Core Competencies & Practical Skills</div>
-          <div class="skills-grid">
-            ${data.skills.map(s => `<span class="skill-pill">✓ ${s}</span>`).join("")}
-          </div>
-        </div>
-
-        <div class="section">
-          <div class="section-title">Work Experience & Capabilities</div>
-          <div class="info-row">
-            <strong>Field Experience Duration:</strong>
-            <span>${data.experienceYears} Years</span>
-          </div>
-          <div class="info-row">
-            <strong>Shift Readiness:</strong>
-            <span>${data.availability}</span>
-          </div>
-          <div class="info-row">
-            <strong>Target Work Location:</strong>
-            <span>${data.location}</span>
-          </div>
-        </div>
-
-        ${data.certification ? `
+        ${(data.experienceYears || data.availability || data.previousJobs) ? `
           <div class="section">
-            <div class="section-title">Certifications & Trade Licenses</div>
-            <p style="font-size: 13px; margin: 0;">${data.certification}</p>
+            <div class="section-title">Work Experience & Readiness</div>
+            ${data.experienceYears ? `<div class="info-row"><strong>Experience:</strong><span>${data.experienceYears}</span></div>` : ""}
+            ${data.previousJobs ? `<div class="info-row"><strong>Previous Work:</strong><span>${data.previousJobs}</span></div>` : ""}
+            ${data.availability ? `<div class="info-row"><strong>Shift Availability:</strong><span>${data.availability}</span></div>` : ""}
           </div>
         ` : ""}
 
-        ${data.education ? `
+        ${data.skills.length > 0 ? `
           <div class="section">
-            <div class="section-title">Education & Qualifications</div>
-            <p style="font-size: 13px; margin: 0;">${data.education}</p>
+            <div class="section-title">Skills & Competencies</div>
+            <div class="skills-grid">
+              ${data.skills.map(s => `<span class="skill-pill">✓ ${s}</span>`).join("")}
+            </div>
           </div>
         ` : ""}
 
-        ${data.portfolioUrl ? `
-          <div class="section">
-            <div class="section-title">Portfolio & Project Links</div>
-            <p style="font-size: 13px; margin: 0; color: #2563eb;">${data.portfolioUrl}</p>
-          </div>
-        ` : ""}
+        ${data.education ? `<div class="section"><div class="section-title">Education</div><p style="font-size:13px;margin:0;">${data.education}</p></div>` : ""}
+        ${data.certification ? `<div class="section"><div class="section-title">Certifications & Licenses</div><p style="font-size:13px;margin:0;">${data.certification}</p></div>` : ""}
+        ${data.languages.length > 0 ? `<div class="section"><div class="section-title">Languages</div><p style="font-size:13px;margin:0;">${data.languages.join(", ")}</p></div>` : ""}
+        ${data.achievements ? `<div class="section"><div class="section-title">Achievements</div><p style="font-size:13px;margin:0;">${data.achievements}</p></div>` : ""}
+        ${data.portfolioUrl ? `<div class="section"><div class="section-title">Portfolio</div><p style="font-size:13px;margin:0;color:#2563eb;">${data.portfolioUrl}</p></div>` : ""}
 
         <div class="footer-note">
-          Generated via VoiceHire AI • AI-Powered B2B Gig Workforce Platform • Digitally Validated Profile
+          Generated via VoiceHire AI • GigMatch Workforce Platform (Only candidate-provided details shown)
         </div>
-
-        <script>
-          window.onload = function() {
-            setTimeout(function() {
-              window.print();
-            }, 300);
-          };
-        </script>
+        <script>window.onload = function() { setTimeout(function() { window.print(); }, 300); };</script>
       </body>
       </html>
     `;
@@ -216,8 +162,6 @@ export default function VoiceHireResumeBuilder({
 
   return (
     <div className="bg-white rounded-xl border border-indigo-200 shadow-sm p-4 space-y-4 text-xs animate-in fade-in duration-200">
-
-      {/* Card Header */}
       <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
@@ -225,87 +169,97 @@ export default function VoiceHireResumeBuilder({
           </div>
           <div>
             <h4 className="font-bold text-slate-900 text-sm">
-              {data.name}'s Conversational Resume
+              {data.name ? `${data.name}'s Resume Review` : "Conversational Resume Draft"}
             </h4>
             <p className="text-[11px] text-slate-500">
-              {isGeneral ? "General Workforce Profile (No degrees required)" : "Skill Verified Workforce Profile"}
+              {isGeneral ? "Workforce Profile (Review & confirm before saving)" : "Skilled / Professional Workforce Profile"}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setIsEditing(!isEditing)}
-            className="px-2.5 py-1 text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md font-semibold text-[11px] flex items-center gap-1 transition-colors"
-          >
-            <Edit3 className="w-3 h-3 text-slate-500" />
-            <span>{isEditing ? "View Preview" : "Edit Details"}</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setIsEditing(!isEditing)}
+          className="px-2.5 py-1 text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md font-semibold text-[11px] flex items-center gap-1 transition-colors"
+        >
+          <Edit3 className="w-3 h-3 text-slate-500" />
+          <span>{isEditing ? "View Preview" : "Edit Details"}</span>
+        </button>
       </div>
 
-      {/* Preview or Editable Fields */}
       {!isEditing ? (
         <div className="space-y-3 bg-slate-50/70 p-3.5 rounded-xl border border-slate-200/80">
-
-          {/* Identity & Role */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/60 pb-2">
+          <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200/60 pb-2">
             <div>
-              <span className="text-sm font-bold text-slate-900 block">{data.name}</span>
-              <span className="text-xs font-semibold text-indigo-600">{data.role}</span>
+              <span className="text-sm font-bold text-slate-900 block">
+                {data.name || <span className="text-slate-400 italic">Name not provided yet</span>}
+              </span>
+              <span className="text-xs font-semibold text-indigo-600">
+                {data.role || <span className="text-slate-400 italic">Preferred role not specified</span>}
+              </span>
             </div>
-            <div className="text-right text-[11px] text-slate-500 space-y-0.5">
-              <div className="flex items-center gap-1 justify-end">
-                <Phone className="w-3 h-3 text-slate-400" />
-                <span>{data.phone}</span>
-              </div>
-              <div className="flex items-center gap-1 justify-end">
-                <MapPin className="w-3 h-3 text-slate-400" />
-                <span>{data.location}</span>
-              </div>
+            <div className="text-right text-[11px] text-slate-600 space-y-0.5">
+              {data.phone && (
+                <div className="flex items-center gap-1 justify-end">
+                  <Phone className="w-3 h-3 text-slate-400" />
+                  <span>{data.phone}</span>
+                </div>
+              )}
+              {data.email && (
+                <div className="flex items-center gap-1 justify-end">
+                  <Mail className="w-3 h-3 text-slate-400" />
+                  <span>{data.email}</span>
+                </div>
+              )}
+              {data.location && (
+                <div className="flex items-center gap-1 justify-end">
+                  <MapPin className="w-3 h-3 text-slate-400" />
+                  <span>{data.location}</span>
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Quick Stats */}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]">
             <div className="bg-white p-2 rounded-lg border border-slate-200">
               <span className="text-slate-400 block text-[10px]">Experience</span>
-              <strong className="text-slate-800">{data.experienceYears} Years</strong>
+              <strong className="text-slate-800">{data.experienceYears || "Not provided"}</strong>
             </div>
             <div className="bg-white p-2 rounded-lg border border-slate-200">
               <span className="text-slate-400 block text-[10px]">Availability</span>
-              <strong className="text-slate-800 truncate block">{data.availability}</strong>
+              <strong className="text-slate-800 truncate block">{data.availability || "Not provided"}</strong>
             </div>
             <div className="bg-white p-2 rounded-lg border border-slate-200 col-span-2 sm:col-span-1">
-              <span className="text-slate-400 block text-[10px]">Verification</span>
-              <strong className="text-emerald-700 flex items-center gap-1">
-                <CheckCircle2 className="w-3 h-3" /> Voice Validated
+              <span className="text-slate-400 block text-[10px]">Languages</span>
+              <strong className="text-slate-800 truncate block">
+                {data.languages.length > 0 ? data.languages.join(", ") : "Not provided"}
               </strong>
             </div>
           </div>
 
-          {/* Practical Skills */}
           <div>
             <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
-              Verified Skills & Core Competencies
+              Skills
             </span>
-            <div className="flex flex-wrap gap-1">
-              {data.skills.map((skill, i) => (
-                <span key={i} className="px-2 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded font-medium text-[11px]">
-                  {skill}
-                </span>
-              ))}
-            </div>
+            {data.skills.length > 0 ? (
+              <div className="flex flex-wrap gap-1">
+                {data.skills.map((skill, i) => (
+                  <span key={i} className="px-2 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded font-medium text-[11px]">
+                    {skill}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="text-slate-400 italic">No skills added yet.</p>
+            )}
           </div>
 
-          {/* Conditional Trade or Education Fields */}
-          {data.certification && (
+          {data.previousJobs && (
             <div className="pt-1">
               <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-0.5">
-                Certifications / Trade License
+                Previous Jobs / Work History
               </span>
-              <p className="text-slate-800">{data.certification}</p>
+              <p className="text-slate-800">{data.previousJobs}</p>
             </div>
           )}
 
@@ -315,6 +269,24 @@ export default function VoiceHireResumeBuilder({
                 Education
               </span>
               <p className="text-slate-800">{data.education}</p>
+            </div>
+          )}
+
+          {data.certification && (
+            <div className="pt-1">
+              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-0.5">
+                Certifications / Trade License
+              </span>
+              <p className="text-slate-800">{data.certification}</p>
+            </div>
+          )}
+
+          {data.achievements && (
+            <div className="pt-1">
+              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-0.5">
+                Achievements
+              </span>
+              <p className="text-slate-800">{data.achievements}</p>
             </div>
           )}
 
@@ -328,115 +300,72 @@ export default function VoiceHireResumeBuilder({
               </a>
             </div>
           )}
-
         </div>
       ) : (
-        /* Edit Form Mode */
         <div className="space-y-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div>
-              <label className="text-[10px] font-bold text-slate-600 block mb-0.5">Full Name</label>
-              <input
-                type="text"
-                value={data.name}
-                onChange={(e) => handleFieldChange("name", e.target.value)}
-                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs"
-              />
+              <label className="text-[10px] font-bold text-slate-600 block mb-0.5">Full Name *</label>
+              <input type="text" value={data.name} onChange={(e) => handleFieldChange("name", e.target.value)} className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs" />
             </div>
             <div>
               <label className="text-[10px] font-bold text-slate-600 block mb-0.5">Contact Phone</label>
-              <input
-                type="text"
-                value={data.phone}
-                onChange={(e) => handleFieldChange("phone", e.target.value)}
-                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs"
-              />
+              <input type="text" value={data.phone} onChange={(e) => handleFieldChange("phone", e.target.value)} className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs" />
             </div>
             <div>
-              <label className="text-[10px] font-bold text-slate-600 block mb-0.5">Target Job Role</label>
-              <input
-                type="text"
-                value={data.role}
-                onChange={(e) => handleFieldChange("role", e.target.value)}
-                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs font-semibold text-indigo-700"
-              />
+              <label className="text-[10px] font-bold text-slate-600 block mb-0.5">Email (Optional)</label>
+              <input type="email" value={data.email} onChange={(e) => handleFieldChange("email", e.target.value)} className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs" />
             </div>
             <div>
-              <label className="text-[10px] font-bold text-slate-600 block mb-0.5">Experience (Years)</label>
-              <input
-                type="text"
-                value={data.experienceYears}
-                onChange={(e) => handleFieldChange("experienceYears", e.target.value)}
-                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs"
-              />
+              <label className="text-[10px] font-bold text-slate-600 block mb-0.5">Preferred Role</label>
+              <input type="text" value={data.role} onChange={(e) => handleFieldChange("role", e.target.value)} className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs font-semibold text-indigo-700" />
+            </div>
+            <div>
+              <label className="text-[10px] font-bold text-slate-600 block mb-0.5">Experience (Years / Months)</label>
+              <input type="text" value={data.experienceYears} onChange={(e) => handleFieldChange("experienceYears", e.target.value)} className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs" />
             </div>
             <div>
               <label className="text-[10px] font-bold text-slate-600 block mb-0.5">Location</label>
-              <input
-                type="text"
-                value={data.location}
-                onChange={(e) => handleFieldChange("location", e.target.value)}
-                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs"
-              />
+              <input type="text" value={data.location} onChange={(e) => handleFieldChange("location", e.target.value)} className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs" />
             </div>
             <div>
-              <label className="text-[10px] font-bold text-slate-600 block mb-0.5">Availability / Shift</label>
-              <input
-                type="text"
-                value={data.availability}
-                onChange={(e) => handleFieldChange("availability", e.target.value)}
-                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs"
-              />
+              <label className="text-[10px] font-bold text-slate-600 block mb-0.5">Shift Availability</label>
+              <input type="text" value={data.availability} onChange={(e) => handleFieldChange("availability", e.target.value)} className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs" />
+            </div>
+            <div>
+              <label className="text-[10px] font-bold text-slate-600 block mb-0.5">Languages (Comma-separated)</label>
+              <input type="text" value={data.languages.join(", ")} onChange={(e) => handleFieldChange("languages", normalizeListField(e.target.value))} className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs" />
             </div>
           </div>
 
           <div>
             <label className="text-[10px] font-bold text-slate-600 block mb-0.5">Skills (Comma-separated)</label>
-            <input
-              type="text"
-              value={Array.isArray(data.skills) ? data.skills.join(", ") : data.skills}
-              onChange={(e) => handleFieldChange("skills", e.target.value.split(",").map(s => s.trim()).filter(Boolean))}
-              className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs"
-            />
+            <input type="text" value={data.skills.join(", ")} onChange={(e) => handleFieldChange("skills", normalizeListField(e.target.value))} className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs" />
           </div>
 
-          {!isGeneral && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <div>
-                <label className="text-[10px] font-bold text-slate-600 block mb-0.5">Certification / ITI License</label>
-                <input
-                  type="text"
-                  value={data.certification}
-                  onChange={(e) => handleFieldChange("certification", e.target.value)}
-                  className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs"
-                />
-              </div>
-              <div>
-                <label className="text-[10px] font-bold text-slate-600 block mb-0.5">Education / Degree</label>
-                <input
-                  type="text"
-                  value={data.education}
-                  onChange={(e) => handleFieldChange("education", e.target.value)}
-                  className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs"
-                />
-              </div>
-            </div>
-          )}
+          <div>
+            <label className="text-[10px] font-bold text-slate-600 block mb-0.5">Previous Jobs / Work Performed</label>
+            <input type="text" value={data.previousJobs} onChange={(e) => handleFieldChange("previousJobs", e.target.value)} className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs" />
+          </div>
 
-          <div className="flex justify-end pt-1">
-            <button
-              type="button"
-              onClick={handleSave}
-              className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md text-xs font-bold flex items-center gap-1.5"
-            >
-              <Save className="w-3.5 h-3.5" />
-              Save Modifications
-            </button>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label className="text-[10px] font-bold text-slate-600 block mb-0.5">Certification / License</label>
+              <input type="text" value={data.certification} onChange={(e) => handleFieldChange("certification", e.target.value)} className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs" />
+            </div>
+            <div>
+              <label className="text-[10px] font-bold text-slate-600 block mb-0.5">Education / Qualification</label>
+              <input type="text" value={data.education} onChange={(e) => handleFieldChange("education", e.target.value)} className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs" />
+            </div>
+          </div>
+
+          <div>
+            <label className="text-[10px] font-bold text-slate-600 block mb-0.5">Achievements</label>
+            <input type="text" value={data.achievements} onChange={(e) => handleFieldChange("achievements", e.target.value)} className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs" />
           </div>
         </div>
       )}
 
-      {/* Action Footer */}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
         <div>
           {isSaved && (
@@ -459,14 +388,14 @@ export default function VoiceHireResumeBuilder({
           <button
             type="button"
             onClick={handleSave}
-            className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+            disabled={!data.name.trim()}
+            className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
           >
             <Save className="w-3.5 h-3.5" />
-            <span>Save to My Profile</span>
+            <span>Confirm & Save to Profile</span>
           </button>
         </div>
       </div>
-
     </div>
   );
 }

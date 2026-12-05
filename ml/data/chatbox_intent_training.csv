@@ -1,0 +1,156 @@
+text,intent
+show me electrician jobs,FIND_JOBS
+show electrician vacancies,FIND_JOBS
+find cleaning jobs in bengaluru,FIND_JOBS
+find cleaning jobs in pune,FIND_JOBS
+any open driver roles in pune,FIND_JOBS
+any driver jobs available,FIND_JOBS
+search react developer openings,FIND_JOBS
+search software developer jobs,FIND_JOBS
+looking for cnc operator work,FIND_JOBS
+looking for technician work,FIND_JOBS
+show facility security guard jobs,FIND_JOBS
+security guard jobs near me,FIND_JOBS
+are there hospital nurse vacancies,FIND_JOBS
+find nurse jobs,FIND_JOBS
+find warehouse loader work near me,FIND_JOBS
+plumber jobs available today,FIND_JOBS
+find plumber jobs,FIND_JOBS
+what software engineering gigs are open,FIND_JOBS
+daily wage jobs for helper,FIND_JOBS
+find night shift work in chakan,FIND_JOBS
+find jobs in peenya bengaluru,FIND_JOBS
+looking for housekeeping work,FIND_JOBS
+any delivery rider jobs,FIND_JOBS
+show open jobs for electrician,FIND_JOBS
+electrician ka kaam dikhao,FIND_JOBS
+pune mein driver ki naukri chahiye,FIND_JOBS
+bengaluru mein safai kaam chahiye,FIND_JOBS
+koi naya job dikhao,FIND_JOBS
+इलेक्ट्रीशियन की नौकरी दिखाओ,FIND_JOBS
+इलेक्ट्रीशियन का काम दिखाओ,FIND_JOBS
+सफाई का काम दिखाओ,FIND_JOBS
+ड्राइवर की नौकरी दिखाओ,FIND_JOBS
+सिक्योरिटी गार्ड की भर्ती दिखाओ,FIND_JOBS
+पुण्यात डिलिव्हरी जॉब्स दाखवा,FIND_JOBS
+मला प्लंबरचे काम दाखवा,FIND_JOBS
+इलेक्ट्रिशियनची नोकरी दाखवा,FIND_JOBS
+check my application status,CHECK_STATUS
+check my interview status,CHECK_STATUS
+check my offer status,CHECK_STATUS
+did i get shortlisted for interview,CHECK_STATUS
+was i shortlisted,CHECK_STATUS
+do i have any job offer,CHECK_STATUS
+did company send job offer,CHECK_STATUS
+what is my interview date and time,CHECK_STATUS
+check interview time and place,CHECK_STATUS
+company sent offer or not,CHECK_STATUS
+did they accept my reschedule request,CHECK_STATUS
+mera offer kab aayega,CHECK_STATUS
+mera application status kya hai,CHECK_STATUS
+mera interview status batao,CHECK_STATUS
+kya main shortlist hua hu,CHECK_STATUS
+interview ka time kya hai mera,CHECK_STATUS
+मेरे आवेदन की स्थिति बताओ,CHECK_STATUS
+मेरे इंटरव्यू की स्थिति बताओ,CHECK_STATUS
+क्या मुझे जॉब ऑफर मिला है,CHECK_STATUS
+इंटरव्यू का समय और जगह क्या है,CHECK_STATUS
+माझ्या अर्जाची स्थिती सांगा,CHECK_STATUS
+माझ्या मुलाखतीची स्थिती सांगा,CHECK_STATUS
+मला जॉब ऑफर आली आहे का,CHECK_STATUS
+माझी मुलाखत कधी आहे,CHECK_STATUS
+help me create my resume,BUILD_RESUME
+help me build my resume,BUILD_RESUME
+build my cv step by step,BUILD_RESUME
+i want to make a new resume,BUILD_RESUME
+create a resume for me,BUILD_RESUME
+generate my pdf resume,BUILD_RESUME
+start resume builder,BUILD_RESUME
+open resume builder,BUILD_RESUME
+create profile resume with voice,BUILD_RESUME
+make resume for electrician,BUILD_RESUME
+update my resume skills,BUILD_RESUME
+biodata banana hai mujhe,BUILD_RESUME
+mera resume bana do,BUILD_RESUME
+naya biodata banao,BUILD_RESUME
+मेरी बायोडाटा बनाने में मदद करें,BUILD_RESUME
+मेरा बायोडाटा बनाओ,BUILD_RESUME
+मुझे नया रेज़्युमे बनाना है,BUILD_RESUME
+बोलकर बायोडाटा तैयार करो,BUILD_RESUME
+माझा बायोडाटा तयार करा,BUILD_RESUME
+मला नवीन बायोडाटा बनवायचा आहे,BUILD_RESUME
+start interview practice,INTERVIEW_PRACTICE
+start mock interview,INTERVIEW_PRACTICE
+i want to practice mock interview,INTERVIEW_PRACTICE
+practice interview questions,INTERVIEW_PRACTICE
+prepare me for electrician interview,INTERVIEW_PRACTICE
+ask me interview questions for developer,INTERVIEW_PRACTICE
+mock interview for security guard,INTERVIEW_PRACTICE
+practice delivery executive interview,INTERVIEW_PRACTICE
+help me prepare for interview,INTERVIEW_PRACTICE
+interview ki taiyari karni hai,INTERVIEW_PRACTICE
+mock interview start karo,INTERVIEW_PRACTICE
+interview practice chalu karo,INTERVIEW_PRACTICE
+इंटरव्यू अभ्यास शुरू करें,INTERVIEW_PRACTICE
+मुझे इंटरव्यू की तैयारी करनी है,INTERVIEW_PRACTICE
+इंटरव्यू के सवाल पूछो,INTERVIEW_PRACTICE
+मुलाखतीचा सराव सुरू करा,INTERVIEW_PRACTICE
+मला मुलाखतीचा सराव करायचा आहे,INTERVIEW_PRACTICE
+post a new job,POST_JOB
+post a job requisition,POST_JOB
+we want to hire 5 electricians,POST_JOB
+hire workers for my company,POST_JOB
+create a job requisition for cleaners,POST_JOB
+open post job form,POST_JOB
+open job posting modal,POST_JOB
+i need to hire warehouse workers,POST_JOB
+post opening for driver,POST_JOB
+nai naukri post karni hai,POST_JOB
+worker hire karne hain,POST_JOB
+naya job post karo,POST_JOB
+नया जॉब पोस्ट करना है,POST_JOB
+हमें इलेक्ट्रीशियन भर्ती करने हैं,POST_JOB
+नई नौकरी पोस्ट करो,POST_JOB
+नवीन नोकरी पोस्ट करा,POST_JOB
+मला कामगार भरती करायचे आहेत,POST_JOB
+register a new worker profile,REGISTER_WORKER
+register talent profile,REGISTER_WORKER
+sign up as talent on platform,REGISTER_WORKER
+add new candidate account,REGISTER_WORKER
+add new worker profile,REGISTER_WORKER
+how to register as worker,REGISTER_WORKER
+open worker registration,REGISTER_WORKER
+naya worker register karna hai,REGISTER_WORKER
+worker account banana hai,REGISTER_WORKER
+नया वर्कर रजिस्टर करें,REGISTER_WORKER
+नया कामगार पंजीकरण करें,REGISTER_WORKER
+प्रोफ़ाइल पंजीकरण कैसे करें,REGISTER_WORKER
+नवीन कामगार नोंदणी करा,REGISTER_WORKER
+how do i check attendance and daily wage,ATTENDANCE_WAGE
+check attendance and daily wage,ATTENDANCE_WAGE
+show shift attendance records,ATTENDANCE_WAGE
+when will my daily wage payment release,ATTENDANCE_WAGE
+how does smart contract milestone payment work,ATTENDANCE_WAGE
+check my attendance logs,ATTENDANCE_WAGE
+check my shift wages and salary,ATTENDANCE_WAGE
+meri hajiri aur pagar kaise dekhu,ATTENDANCE_WAGE
+daily wage kitna milega,ATTENDANCE_WAGE
+shift ke paise kab milenge,ATTENDANCE_WAGE
+हाजिरी और मजदूरी कैसे देखें,ATTENDANCE_WAGE
+मेरा दैनिक वेतन कब मिलेगा,ATTENDANCE_WAGE
+हाजिरी रिकॉर्ड दिखाओ,ATTENDANCE_WAGE
+हजेरी आणि रोजंदारी कशी तपासावी,ATTENDANCE_WAGE
+माझा पगार कधी मिळेल,ATTENDANCE_WAGE
+hello who are you,GENERAL_HELP
+what can you do for me,GENERAL_HELP
+help me use this platform,GENERAL_HELP
+how does this app work,GENERAL_HELP
+how does kanban hiring pipeline work,GENERAL_HELP
+explain ai matching score,GENERAL_HELP
+what features are available,GENERAL_HELP
+aap kya kar sakte ho,GENERAL_HELP
+madad chahiye platform samajhne mein,GENERAL_HELP
+आप कौन हैं और क्या मदद कर सकते हैं,GENERAL_HELP
+प्लेटफ़ॉर्म कैसे काम करता है,GENERAL_HELP
+तुम्ही काय मदत करू शकता,GENERAL_HELP
+हे ॲप कसे वापरावे,GENERAL_HELP

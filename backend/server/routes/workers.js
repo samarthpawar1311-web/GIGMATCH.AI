@@ -39,4 +39,25 @@ export default async function workerRoutes(app) {
       data: added
     });
   });
+
+  app.patch("/workers/:id", {
+    config: { zod: { body: requestSchemas.updateWorkerProfileBody } }
+  }, async (request, reply) => {
+    const authUser = await getOptionalAuthUser(request);
+    if (authUser?.role === "BUSINESS") {
+      return reply.code(403).send({ success: false, error: "Companies cannot edit candidate profiles directly." });
+    }
+    if (authUser?.role === "TALENT" && authUser.workerId !== request.params.id) {
+      return reply.code(403).send({ success: false, error: "You can only edit your own candidate profile." });
+    }
+    const updated = await app.repository.updateWorkerProfile(request.params.id, request.body);
+    if (!updated) {
+      return reply.code(404).send({ success: false, error: "Worker profile not found." });
+    }
+    return {
+      success: true,
+      message: "Candidate profile updated successfully",
+      data: updated
+    };
+  });
 }

@@ -2,27 +2,81 @@
 import React, { useState, useMemo, useEffect } from "react";
 import {
   Upload, Lightbulb, Star, CheckCircle, Sparkles,
-  CalendarCheck, ShieldCheck, Plus, Bell
+  CalendarCheck, ShieldCheck, Plus, Bell, LogIn, LogOut, Eye, EyeOff, AlertCircle, UserPlus,
+  Edit3, FileCheck, Briefcase, Clock, Trash2, X, Loader2
 } from "lucide-react";
 import { evaluateCandidateForJob } from "../utils/matchingEngine.js";
-import { getCategoryById } from "../data/categories.js";
+import { getCategoryById, WORKFORCE_CATEGORIES } from "../data/categories.js";
 import ResumeDropzone from "./ResumeDropzone.jsx";
 import { api } from "../services/api.js";
+import {
+  CITY_OPTIONS,
+  EDUCATION_OPTIONS,
+  SHIFT_OPTIONS,
+  WAGE_OPTIONS,
+  SelectOrWriteField,
+  SkillsSelectOrWrite,
+  getRoleOptionsForCategory
+} from "./SelectOrWriteField.jsx";
 
 export default function WorkerPortal({
   candidates = [],
   jobs = [],
   applications = [],
+  attendanceRecords = [],
   onApplyToJob,
+  onApplicationWithdrawn,
+  onWorkerUpdated,
+  onVerificationSubmitted,
   onNotify,
   onUpdateCandidateSkills,
   onOpenStudentModal,
   contracts = [],
   onRespondToOffer,
   onInterviewResponse,
-  onOfferAction
+  onOfferAction,
+  selectedWorkerId: controlledWorkerId,
+  onSelectWorker,
+  candidateSession = null,
+  onCandidateLogin,
+  onCandidateRegister,
+  onCandidateLogout
 }) {
-  const [selectedWorkerId, setSelectedWorkerId] = useState(candidates[0]?.id || "");
+  const [internalWorkerId, setInternalWorkerId] = useState(candidates[0]?.id || "");
+  const selectedWorkerId = candidateSession?.worker?.id
+    || ((controlledWorkerId !== undefined && controlledWorkerId !== "") ? controlledWorkerId : internalWorkerId);
+  const setSelectedWorkerId = (nextId) => {
+    setInternalWorkerId(nextId);
+    if (onSelectWorker) onSelectWorker(nextId);
+  };
+
+  const [activePortalTab, setActivePortalTab] = useState("jobs");
+  const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [profileForm, setProfileForm] = useState({});
+  const [withdrawingId, setWithdrawingId] = useState(null);
+  const [kycDocType, setKycDocType] = useState("Aadhaar / National ID");
+  const [kycRegNumber, setKycRegNumber] = useState("");
+  const [kycUploading, setKycUploading] = useState(false);
+  const [kycSubmissions, setKycSubmissions] = useState([]);
+
+  const [authTab, setAuthTab] = useState("login");
+  const [loginEmail, setLoginEmail] = useState(() => api.getLastCandidateEmail());
+  const [loginPassword, setLoginPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [authError, setAuthError] = useState("");
+  const [isAuthBusy, setIsAuthBusy] = useState(false);
+  const [regForm, setRegForm] = useState({
+    name: "",
+    email: "",
+    phoneNumber: "",
+    password: "",
+    categoryId: "general",
+    preferredRole: "",
+    location: "",
+    experienceYears: 0,
+    skillsText: ""
+  });
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState("all");
   const [selectedCompany, setSelectedCompany] = useState("all");
   const [hasEnrolledSkillGap, setHasEnrolledSkillGap] = useState(false);
@@ -175,6 +229,117 @@ export default function WorkerPortal({
   ), [jobs, selectedCategoryFilter, selectedCompany]);
   const appliedJobIds = useMemo(() => new Set(applications.filter(a => a.candidateId === currentWorker?.id).map(a => a.jobId)), [applications, currentWorker?.id]);
 
+  const myApplicationsList = useMemo(() => {
+    if (!currentWorker) return [];
+    return applications
+      .filter(a => a.candidateId === currentWorker.id)
+      .map(a => ({ ...a, job: jobById.get(a.jobId) || null }));
+  }, [applications, currentWorker, jobById]);
+
+  const myAttendanceList = useMemo(() => {
+    if (!currentWorker) return [];
+    return attendanceRecords.filter(r => r.workerId === currentWorker.id);
+  }, [attendanceRecords, currentWorker]);
+
+  const myContractsList = useMemo(() => {
+    if (!currentWorker) return [];
+    return contracts.filter(c => c.candidateId === currentWorker.id);
+  }, [contracts, currentWorker]);
+
+  const approvedAttendance = myAttendanceList.filter(
+    r => String(r.status || "").toLowerCase() === "approved" || r.supervisorApproved === true
+  );
+  const pendingAttendanceCount = myAttendanceList.length - approvedAttendance.length;
+  const totalApprovedHours = approvedAttendance.reduce((sum, r) => sum + (Number(r.hoursWorked) || 0), 0);
+  const totalApprovedPay = approvedAttendance.reduce((sum, r) => sum + (Number(r.dailyWage) || 0), 0);
+
+  const openEditProfileModal = () => {
+    if (!currentWorker) return;
+    setProfileForm({
+      name: currentWorker.name || "",
+      contact: currentWorker.contact || "",
+      categoryId: currentWorker.categoryId || "general",
+      preferredRole: currentWorker.preferredRole || "",
+      location: currentWorker.location || "",
+      experienceYears: currentWorker.experienceYears ?? 0,
+      availability: currentWorker.availability || "",
+      expectedWage: currentWorker.expectedWage || "",
+      education: currentWorker.education || "",
+      skillsText: Array.isArray(currentWorker.skills) ? currentWorker.skills.join(", ") : ""
+    });
+    setIsEditProfileOpen(true);
+  };
+
+  const handleSaveProfileEdit = async (e) => {
+    e.preventDefault();
+    if (!currentWorker) return;
+    setIsSavingProfile(true);
+    try {
+      const updated = await api.updateWorkerProfile(currentWorker.id, {
+        name: profileForm.name,
+        contact: profileForm.contact,
+        categoryId: profileForm.categoryId,
+        preferredRole: profileForm.preferredRole,
+        location: profileForm.location,
+        experienceYears: Number(profileForm.experienceYears) || 0,
+        availability: profileForm.availability,
+        expectedWage: profileForm.expectedWage,
+        education: profileForm.education,
+        skills: String(profileForm.skillsText || "").split(",").map(s => s.trim()).filter(Boolean)
+      });
+      if (onWorkerUpdated && updated) onWorkerUpdated(updated);
+      setIsEditProfileOpen(false);
+    } catch (err) {
+      onNotify?.(err.message || "Could not update profile.");
+    } finally {
+      setIsSavingProfile(false);
+    }
+  };
+
+  const handleWithdrawApp = async (appId) => {
+    setWithdrawingId(appId);
+    try {
+      await api.withdrawApplication(appId);
+      onApplicationWithdrawn?.(appId);
+    } catch (err) {
+      onNotify?.(err.message || "Could not withdraw application.");
+    } finally {
+      setWithdrawingId(null);
+    }
+  };
+
+  const handleKycFileUpload = async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length || !currentWorker) return;
+    setKycUploading(true);
+    try {
+      const file = files[0];
+      await api.uploadFile(file, "worker_kyc", kycDocType);
+      const created = await api.createVerification({
+        entity: `${currentWorker.name} (Talent KYC)`,
+        type: kycDocType,
+        regNumber: kycRegNumber.trim() || `KYC-${currentWorker.id}`,
+        documents: [file.name]
+      });
+      setKycSubmissions(prev => [{
+        id: created?.id || `KYC-${Date.now()}`,
+        fileName: file.name,
+        type: kycDocType,
+        regNumber: created?.regNumber || kycRegNumber || `KYC-${currentWorker.id}`,
+        status: created?.status || "Pending",
+        submitted: created?.submitted || "Just now"
+      }, ...prev]);
+      if (onVerificationSubmitted && created) onVerificationSubmitted(created);
+      onNotify?.(`Uploaded KYC document (${file.name}) for Admin review.`);
+      setKycRegNumber("");
+    } catch (err) {
+      onNotify?.(err.message || "Could not upload KYC document.");
+    } finally {
+      setKycUploading(false);
+      e.target.value = "";
+    }
+  };
+
   // Compute matched jobs for this worker
   const evaluatedJobs = useMemo(() => {
     if (!currentWorker) return [];
@@ -243,6 +408,269 @@ export default function WorkerPortal({
     }
   };
 
+  const handleCandidateAuthSubmit = async (e) => {
+    e.preventDefault();
+    setAuthError("");
+    setIsAuthBusy(true);
+    try {
+      if (authTab === "login") {
+        await onCandidateLogin?.(loginEmail, loginPassword);
+        setLoginPassword("");
+      } else {
+        await onCandidateRegister?.({
+          name: regForm.name,
+          email: regForm.email,
+          phoneNumber: regForm.phoneNumber,
+          password: regForm.password,
+          categoryId: regForm.categoryId,
+          preferredRole: regForm.preferredRole,
+          location: regForm.location,
+          experienceYears: Number(regForm.experienceYears) || 0,
+          skills: String(regForm.skillsText || "").split(",").map(s => s.trim()).filter(Boolean)
+        });
+        setRegForm({
+          name: "", email: "", phoneNumber: "", password: "",
+          categoryId: "general", preferredRole: "", location: "", experienceYears: 0, skillsText: ""
+        });
+      }
+    } catch (err) {
+      setAuthError(err.message || "Authentication failed.");
+    } finally {
+      setIsAuthBusy(false);
+    }
+  };
+
+  if (!candidateSession?.user && onCandidateLogin) {
+    return (
+      <div className="max-w-lg mx-auto py-8">
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-5">
+          <div className="flex items-start gap-3">
+            <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+              <Sparkles className="w-6 h-6" />
+            </div>
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">Candidate Portal Sign In</h2>
+              <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                Sign in with your Candidate email and password to view AI-matched jobs, manage applications, interviews, contracts, and your VoiceHire resume.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex border-b border-slate-200 text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => { setAuthTab("login"); setAuthError(""); }}
+              className={`px-4 py-2 border-b-2 transition-colors cursor-pointer ${
+                authTab === "login" ? "border-emerald-600 text-emerald-700" : "border-transparent text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => { setAuthTab("register"); setAuthError(""); }}
+              className={`px-4 py-2 border-b-2 transition-colors cursor-pointer ${
+                authTab === "register" ? "border-emerald-600 text-emerald-700" : "border-transparent text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              Create Candidate Account
+            </button>
+          </div>
+
+          <form onSubmit={handleCandidateAuthSubmit} className="space-y-4 text-xs">
+            {authTab === "login" ? (
+              <>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Candidate Email *</label>
+                  <input
+                    type="email"
+                    required
+                    autoComplete="email"
+                    placeholder="aarav@gigmatch.ai"
+                    value={loginEmail}
+                    onChange={e => { setLoginEmail(e.target.value); if (authError) setAuthError(""); }}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Password *</label>
+                  <div className="relative">
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      required
+                      autoComplete="current-password"
+                      placeholder="Enter your password"
+                      value={loginPassword}
+                      onChange={e => { setLoginPassword(e.target.value); if (authError) setAuthError(""); }}
+                      className="w-full px-3 py-2 pr-9 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-[11px] flex items-center justify-between gap-2">
+                  <div>
+                    <span className="font-bold block">Demo Candidates:</span>
+                    <span>aarav@gigmatch.ai / Candidate@123</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => { setLoginEmail("aarav@gigmatch.ai"); setLoginPassword("Candidate@123"); setAuthError(""); }}
+                    className="px-2.5 py-1 bg-white border border-emerald-300 text-emerald-700 rounded-md font-semibold hover:bg-emerald-100 cursor-pointer shrink-0"
+                  >
+                    Fill Demo
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block font-semibold text-slate-700 mb-1">Full Name *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Rajesh Patil"
+                    value={regForm.name}
+                    onChange={e => setRegForm(f => ({ ...f, name: e.target.value }))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Email *</label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="candidate@example.com"
+                    value={regForm.email}
+                    onChange={e => setRegForm(f => ({ ...f, email: e.target.value }))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Password (min 6) *</label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    placeholder="Create password"
+                    value={regForm.password}
+                    onChange={e => setRegForm(f => ({ ...f, password: e.target.value }))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Workforce Category</label>
+                  <select
+                    value={regForm.categoryId}
+                    onChange={e => setRegForm(f => ({ ...f, categoryId: e.target.value }))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  >
+                    {WORKFORCE_CATEGORIES.map(c => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <SelectOrWriteField
+                    label="Preferred Role"
+                    value={regForm.preferredRole}
+                    onChange={val => setRegForm(f => ({ ...f, preferredRole: val }))}
+                    options={getRoleOptionsForCategory(regForm.categoryId)}
+                    placeholder="Select or write your job role"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Phone</label>
+                  <input
+                    type="text"
+                    placeholder="+91 9876543210"
+                    value={regForm.phoneNumber}
+                    onChange={e => setRegForm(f => ({ ...f, phoneNumber: e.target.value }))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                <div>
+                  <SelectOrWriteField
+                    label="City / Location"
+                    value={regForm.location}
+                    onChange={val => setRegForm(f => ({ ...f, location: val }))}
+                    options={CITY_OPTIONS}
+                    placeholder="Select or write your city"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Experience (Years)</label>
+                  <div className="flex flex-wrap gap-1 mb-1.5">
+                    {[0, 1, 2, 3, 5].map(yr => (
+                      <button
+                        key={yr}
+                        type="button"
+                        onClick={() => setRegForm(f => ({ ...f, experienceYears: yr }))}
+                        className={`px-2 py-0.5 rounded border text-[11px] font-semibold cursor-pointer ${
+                          Number(regForm.experienceYears) === yr
+                            ? "bg-emerald-600 text-white border-emerald-600"
+                            : "bg-slate-50 text-slate-700 border-slate-300"
+                        }`}
+                      >
+                        {yr === 0 ? "Fresher" : `${yr} yr${yr > 1 ? "s" : ""}`}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="number"
+                    min={0}
+                    max={60}
+                    step="0.5"
+                    value={regForm.experienceYears}
+                    onChange={e => setRegForm(f => ({ ...f, experienceYears: e.target.value }))}
+                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <SkillsSelectOrWrite
+                    label="Your Practical Skills"
+                    categoryId={regForm.categoryId}
+                    skillsText={regForm.skillsText}
+                    onChange={val => setRegForm(f => ({ ...f, skillsText: val }))}
+                  />
+                </div>
+              </div>
+            )}
+
+            {authError && (
+              <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                <span>{authError}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={isAuthBusy}
+              className="w-full px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-xl font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              {authTab === "login" ? <LogIn className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
+              <span>
+                {isAuthBusy
+                  ? "Please wait..."
+                  : authTab === "login"
+                    ? "Sign In to Candidate Portal"
+                    : "Create Account & Sign In"}
+              </span>
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
   if (!currentWorker) {
     return (
       <div className="p-8 text-center text-slate-500">
@@ -278,44 +706,70 @@ export default function WorkerPortal({
 
         {/* Talent Actions & Profile Switcher */}
         <div className="flex flex-wrap items-center gap-2">
+          {candidateSession?.user ? (
+            <div className="flex items-center gap-2 bg-emerald-950/60 px-3 py-1.5 rounded-xl border border-emerald-500/30 text-xs">
+              <span className="text-emerald-200 font-medium">{candidateSession.user.email}</span>
+              {onCandidateLogout && (
+                <button
+                  type="button"
+                  onClick={onCandidateLogout}
+                  className="px-2.5 py-1 bg-rose-600/80 hover:bg-rose-600 text-white rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                >
+                  <LogOut className="w-3 h-3" />
+                  <span>Sign Out</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="bg-emerald-950/60 p-1.5 rounded-xl border border-emerald-500/30">
+              <label className="text-[10px] text-emerald-300 uppercase font-semibold block px-1">
+                Switch Talent Profile:
+              </label>
 
-          <div className="bg-emerald-950/60 p-1.5 rounded-xl border border-emerald-500/30">
-            <label className="text-[10px] text-emerald-300 uppercase font-semibold block px-1">
-              Switch Talent Profile:
-            </label>
+              <select
+                value={currentWorker.id}
+                onChange={e => {
+                  setSelectedWorkerId(e.target.value);
+                  setSubmittedQC(false);
+                  setHasEnrolledSkillGap(false);
+                  setAppliedJobs([]);
 
-            <select
-              value={currentWorker.id}
-              onChange={e => {
-                setSelectedWorkerId(e.target.value);
-                setSubmittedQC(false);
-                setHasEnrolledSkillGap(false);
-                setAppliedJobs([]);
+                  const s = candidates.find(c => c.id === e.target.value);
 
-                const s = candidates.find(c => c.id === e.target.value);
+                  onNotify(
+                    `Viewing portal as ${s?.name} (${s?.preferredRole || s?.categoryId})`
+                  );
+                }}
+                className="text-xs bg-slate-900 text-white p-1.5 rounded-lg border border-emerald-400/40 focus:outline-none cursor-pointer"
+              >
+                {candidates.map(c => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({getCategoryById(c.categoryId).shortName})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
-                onNotify(
-                  `Viewing portal as ${s?.name} (${s?.preferredRole || s?.categoryId})`
-                );
-              }}
-              className="text-xs bg-slate-900 text-white p-1.5 rounded-lg border border-emerald-400/40 focus:outline-none cursor-pointer"
+          {!candidateSession?.user ? (
+            <button
+              type="button"
+              onClick={onOpenStudentModal}
+              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-xl border border-emerald-400/30 text-xs flex items-center space-x-1 cursor-pointer self-end shadow-xs"
             >
-              {candidates.map(c => (
-                <option key={c.id} value={c.id}>
-                  {c.name} ({getCategoryById(c.categoryId).shortName})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <button
-            type="button"
-            onClick={onOpenStudentModal}
-            className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-xl border border-emerald-400/30 text-xs flex items-center space-x-1 cursor-pointer self-end shadow-xs"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Register Talent Profile</span>
-          </button>
+              <Plus className="w-4 h-4" />
+              <span>Register Talent Profile</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={openEditProfileModal}
+              className="px-3.5 py-2 bg-white/15 hover:bg-white/25 text-white font-medium rounded-xl border border-emerald-300/30 text-xs flex items-center space-x-1.5 cursor-pointer self-end shadow-xs"
+            >
+              <Edit3 className="w-3.5 h-3.5" />
+              <span>Edit My Profile</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -330,6 +784,410 @@ export default function WorkerPortal({
 
         </div>
       </div>
+
+      {/* Talent Portal Sub-Navigation Tabs */}
+      <div className="flex flex-wrap items-center gap-2 bg-white p-1.5 rounded-xl border border-slate-200 shadow-2xs text-xs font-semibold">
+        <button
+          type="button"
+          onClick={() => setActivePortalTab("jobs")}
+          className={`px-3.5 py-2 rounded-lg flex items-center gap-1.5 cursor-pointer transition-all ${
+            activePortalTab === "jobs" ? "bg-emerald-600 text-white shadow-xs" : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          <Sparkles className="w-3.5 h-3.5" />
+          <span>Overview & AI Matched Jobs</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActivePortalTab("applications")}
+          className={`px-3.5 py-2 rounded-lg flex items-center gap-1.5 cursor-pointer transition-all ${
+            activePortalTab === "applications" ? "bg-emerald-600 text-white shadow-xs" : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          <Briefcase className="w-3.5 h-3.5" />
+          <span>My Applications ({myApplicationsList.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActivePortalTab("attendance")}
+          className={`px-3.5 py-2 rounded-lg flex items-center gap-1.5 cursor-pointer transition-all ${
+            activePortalTab === "attendance" ? "bg-emerald-600 text-white shadow-xs" : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          <Clock className="w-3.5 h-3.5" />
+          <span>Attendance & Pay ({myAttendanceList.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActivePortalTab("kyc")}
+          className={`px-3.5 py-2 rounded-lg flex items-center gap-1.5 cursor-pointer transition-all ${
+            activePortalTab === "kyc" ? "bg-emerald-600 text-white shadow-xs" : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          <ShieldCheck className="w-3.5 h-3.5" />
+          <span>KYC Documents</span>
+        </button>
+      </div>
+
+      {/* Edit Profile Modal */}
+      {isEditProfileOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <Edit3 className="w-4 h-4 text-emerald-600" />
+                <span>Edit My Candidate Profile</span>
+              </h3>
+              <button type="button" onClick={() => setIsEditProfileOpen(false)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveProfileEdit} className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Full Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={profileForm.name || ""}
+                  onChange={e => setProfileForm(f => ({ ...f, name: e.target.value }))}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Phone Number</label>
+                <input
+                  type="text"
+                  value={profileForm.contact || ""}
+                  onChange={e => setProfileForm(f => ({ ...f, contact: e.target.value }))}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Workforce Category</label>
+                <select
+                  value={profileForm.categoryId || "general"}
+                  onChange={e => setProfileForm(f => ({ ...f, categoryId: e.target.value }))}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                >
+                  {WORKFORCE_CATEGORIES.map(c => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <SelectOrWriteField
+                  label="Preferred Role"
+                  value={profileForm.preferredRole || ""}
+                  onChange={val => setProfileForm(f => ({ ...f, preferredRole: val }))}
+                  options={getRoleOptionsForCategory(profileForm.categoryId)}
+                  placeholder="Select role above or type custom"
+                />
+              </div>
+              <div>
+                <SelectOrWriteField
+                  label="City / Location"
+                  value={profileForm.location || ""}
+                  onChange={val => setProfileForm(f => ({ ...f, location: val }))}
+                  options={CITY_OPTIONS}
+                  placeholder="Select city above or type custom"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Experience (Years)</label>
+                <div className="flex flex-wrap gap-1 mb-1.5">
+                  {[0, 1, 2, 3, 5, 8].map(yr => (
+                    <button
+                      key={yr}
+                      type="button"
+                      onClick={() => setProfileForm(f => ({ ...f, experienceYears: yr }))}
+                      className={`px-2 py-0.5 rounded border text-[11px] font-semibold cursor-pointer ${
+                        Number(profileForm.experienceYears) === yr
+                          ? "bg-emerald-600 text-white border-emerald-600"
+                          : "bg-slate-50 text-slate-700 border-slate-300"
+                      }`}
+                    >
+                      {yr === 0 ? "Fresher" : `${yr} yr${yr > 1 ? "s" : ""}`}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="number"
+                  min={0}
+                  max={60}
+                  step="0.5"
+                  value={profileForm.experienceYears ?? 0}
+                  onChange={e => setProfileForm(f => ({ ...f, experienceYears: e.target.value }))}
+                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <SelectOrWriteField
+                  label="Shift Availability"
+                  value={profileForm.availability || ""}
+                  onChange={val => setProfileForm(f => ({ ...f, availability: val }))}
+                  options={SHIFT_OPTIONS}
+                  placeholder="Select shift or type custom"
+                />
+              </div>
+              <div>
+                <SelectOrWriteField
+                  label="Expected Wage"
+                  value={profileForm.expectedWage || ""}
+                  onChange={val => setProfileForm(f => ({ ...f, expectedWage: val }))}
+                  options={WAGE_OPTIONS}
+                  placeholder="Select wage or type e.g. ₹850/day"
+                />
+              </div>
+              <div>
+                <SelectOrWriteField
+                  label="Education / Qualification"
+                  value={profileForm.education || ""}
+                  onChange={val => setProfileForm(f => ({ ...f, education: val }))}
+                  options={EDUCATION_OPTIONS}
+                  placeholder="Select qualification or type custom"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <SkillsSelectOrWrite
+                  label="Skills"
+                  categoryId={profileForm.categoryId}
+                  skillsText={profileForm.skillsText || ""}
+                  onChange={val => setProfileForm(f => ({ ...f, skillsText: val }))}
+                />
+              </div>
+
+              <div className="sm:col-span-2 flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setIsEditProfileOpen(false)}
+                  className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingProfile}
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-lg font-bold cursor-pointer"
+                >
+                  {isSavingProfile ? "Saving..." : "Save Profile Changes"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {activePortalTab === "applications" && (
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div>
+              <h3 className="font-bold text-slate-900 text-base">My Applications History</h3>
+              <p className="text-xs text-slate-500">Track status updates across all jobs you applied to and withdraw pending applications.</p>
+            </div>
+            <span className="px-2.5 py-1 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-semibold">
+              {myApplicationsList.length} Total
+            </span>
+          </div>
+
+          {myApplicationsList.length === 0 ? (
+            <p className="text-xs text-slate-500 py-4">You have not applied to any jobs yet. Switch to Overview & AI Matched Jobs to apply.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                  <tr>
+                    <th className="py-2.5 px-3">Job Title</th>
+                    <th className="py-2.5 px-3">Company</th>
+                    <th className="py-2.5 px-3">Location & Wage</th>
+                    <th className="py-2.5 px-3">Applied On</th>
+                    <th className="py-2.5 px-3">Stage</th>
+                    <th className="py-2.5 px-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {myApplicationsList.map(app => {
+                    const statusLower = String(app.status || "applied").toLowerCase();
+                    return (
+                      <tr key={app.id} className="hover:bg-slate-50/60">
+                        <td className="py-3 px-3 font-semibold text-slate-900">{app.job?.title || app.jobId}</td>
+                        <td className="py-3 px-3 text-slate-700">{app.job?.company || "Verified Employer"}</td>
+                        <td className="py-3 px-3 text-slate-600">{app.job?.location || "—"} • {app.job?.stipend || "—"}</td>
+                        <td className="py-3 px-3 text-slate-500">{app.appliedAt || "Recently"}</td>
+                        <td className="py-3 px-3">
+                          <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold uppercase text-[10px]">
+                            {app.status || "applied"}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-right">
+                          {statusLower === "applied" ? (
+                            <button
+                              type="button"
+                              disabled={withdrawingId === app.id}
+                              onClick={() => handleWithdrawApp(app.id)}
+                              className="px-2.5 py-1 border border-rose-200 text-rose-700 hover:bg-rose-50 rounded-md font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>{withdrawingId === app.id ? "Removing..." : "Withdraw"}</span>
+                            </button>
+                          ) : (
+                            <span className="text-[11px] text-slate-400">In progress</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {activePortalTab === "attendance" && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
+              <span className="text-slate-500 text-xs font-medium">Approved Work Days</span>
+              <div className="text-2xl font-bold text-emerald-700 mt-1">{approvedAttendance.length}</div>
+              <span className="text-[11px] text-slate-500">{pendingAttendanceCount} pending review</span>
+            </div>
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
+              <span className="text-slate-500 text-xs font-medium">Verified Hours</span>
+              <div className="text-2xl font-bold text-slate-900 mt-1">{totalApprovedHours.toFixed(1)} hrs</div>
+            </div>
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
+              <span className="text-slate-500 text-xs font-medium">Approved Daily Earnings</span>
+              <div className="text-2xl font-bold text-indigo-700 mt-1">₹{totalApprovedPay.toLocaleString("en-IN")}</div>
+            </div>
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
+              <span className="text-slate-500 text-xs font-medium">Active Contracts</span>
+              <div className="text-2xl font-bold text-slate-900 mt-1">{myContractsList.length}</div>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+            <h3 className="font-bold text-slate-900 text-base">Attendance & Wage Log History</h3>
+            {myAttendanceList.length === 0 ? (
+              <p className="text-xs text-slate-500">No attendance logs recorded for {currentWorker.name} yet.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                    <tr>
+                      <th className="py-2 px-3">Date</th>
+                      <th className="py-2 px-3">Shift</th>
+                      <th className="py-2 px-3">Hours</th>
+                      <th className="py-2 px-3">Daily Wage</th>
+                      <th className="py-2 px-3 text-right">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {myAttendanceList.map(rec => (
+                      <tr key={rec.id}>
+                        <td className="py-2.5 px-3 font-medium text-slate-900">{rec.date || "—"}</td>
+                        <td className="py-2.5 px-3 text-slate-600">{rec.shift || "Day Shift"}</td>
+                        <td className="py-2.5 px-3 text-slate-600">{rec.hoursWorked ?? 8}h</td>
+                        <td className="py-2.5 px-3 font-semibold text-emerald-700">₹{rec.dailyWage ?? 0}</td>
+                        <td className="py-2.5 px-3 text-right">
+                          <span className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+                            String(rec.status || "").toLowerCase() === "approved" || rec.supervisorApproved
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-amber-100 text-amber-800"
+                          }`}>
+                            {rec.status || (rec.supervisorApproved ? "Approved" : "Pending")}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {activePortalTab === "kyc" && (
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-emerald-600" />
+                <span>Candidate KYC & Trade Verification Upload</span>
+              </h3>
+              <p className="text-xs text-slate-500">Upload your ID proof or trade certificate so Platform Admins can verify your badge.</p>
+            </div>
+            <span className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
+              currentWorker.verified ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
+            }`}>
+              {currentWorker.verified ? "✓ KYC Verified" : "Pending Verification"}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Document Type</label>
+              <select
+                value={kycDocType}
+                onChange={e => setKycDocType(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+              >
+                <option value="Aadhaar / National ID">Aadhaar / National ID</option>
+                <option value="ITI / Trade License">ITI / Trade License</option>
+                <option value="PSARA Security Certificate">PSARA Security Certificate</option>
+                <option value="Driving License">Driving License</option>
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Document / License Number</label>
+              <input
+                type="text"
+                placeholder="Optional ID / license number"
+                value={kycRegNumber}
+                onChange={e => setKycRegNumber(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div className="flex items-end">
+              <label className="w-full px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-center cursor-pointer flex items-center justify-center gap-2">
+                {kycUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                <span>{kycUploading ? "Uploading..." : "Select File & Submit KYC"}</span>
+                <input
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png,.docx"
+                  onChange={handleKycFileUpload}
+                  disabled={kycUploading}
+                  className="hidden"
+                />
+              </label>
+            </div>
+          </div>
+
+          {kycSubmissions.length > 0 && (
+            <div className="space-y-2 pt-2">
+              <div className="text-[11px] font-bold uppercase text-slate-500">Submitted KYC Documents</div>
+              {kycSubmissions.map(sub => (
+                <div key={sub.id} className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2">
+                    <FileCheck className="w-4 h-4 text-emerald-600" />
+                    <div>
+                      <div className="font-bold text-slate-900">{sub.fileName}</div>
+                      <div className="text-[11px] text-slate-500">{sub.type} • {sub.regNumber}</div>
+                    </div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold text-[10px]">
+                    {sub.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {activePortalTab === "jobs" && (
+        <>
 
       <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
@@ -1112,6 +1970,8 @@ export default function WorkerPortal({
           </div>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

@@ -13,9 +13,23 @@ const API_ORIGIN = import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.DEV ? "
 const API_BASE = `${API_ORIGIN}/api`;
 const COMPANY_TOKEN_KEY = "gigmatch_company_token";
 const COMPANY_EMAIL_KEY = "gigmatch_last_company_email";
+const CANDIDATE_TOKEN_KEY = "gigmatch_candidate_token";
+const CANDIDATE_EMAIL_KEY = "gigmatch_last_candidate_email";
+const ADMIN_TOKEN_KEY = "gigmatch_admin_token";
+const ADMIN_EMAIL_KEY = "gigmatch_last_admin_email";
 
 function getCompanyAuthHeaders() {
   const token = globalThis.localStorage?.getItem(COMPANY_TOKEN_KEY);
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+function getCandidateAuthHeaders() {
+  const token = globalThis.localStorage?.getItem(CANDIDATE_TOKEN_KEY);
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+function getAdminAuthHeaders() {
+  const token = globalThis.localStorage?.getItem(ADMIN_TOKEN_KEY);
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
@@ -117,6 +131,14 @@ export const api = {
     });
   },
 
+  async updateWorkerProfile(workerId, patch) {
+    return request(`/workers/${workerId}`, {
+      method: "PATCH",
+      headers: getCandidateAuthHeaders(),
+      body: JSON.stringify(patch)
+    });
+  },
+
   async bulkImportWorkers(workers) {
     return request("/workers/bulk-import", {
       method: "POST",
@@ -199,6 +221,13 @@ export const api = {
     return request("/applications", {
       method: "POST",
       body: JSON.stringify({ jobId, candidateId })
+    });
+  },
+
+  async withdrawApplication(applicationId) {
+    return request(`/applications/${applicationId}`, {
+      method: "DELETE",
+      headers: getCandidateAuthHeaders()
     });
   },
 
@@ -608,6 +637,70 @@ export const api = {
     });
   },
 
+  // --- Candidate (Talent) Authentication ---
+  getCandidateToken() {
+    return globalThis.localStorage?.getItem(CANDIDATE_TOKEN_KEY) || "";
+  },
+  setCandidateToken(token) {
+    if (token) globalThis.localStorage?.setItem(CANDIDATE_TOKEN_KEY, token);
+  },
+  clearCandidateToken() {
+    globalThis.localStorage?.removeItem(CANDIDATE_TOKEN_KEY);
+  },
+  getLastCandidateEmail() {
+    return globalThis.localStorage?.getItem(CANDIDATE_EMAIL_KEY) || "";
+  },
+  setLastCandidateEmail(email) {
+    if (email) globalThis.localStorage?.setItem(CANDIDATE_EMAIL_KEY, String(email).trim());
+  },
+  async registerCandidateAccount(payload) {
+    return request("/auth/register-candidate", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  },
+  async loginCandidate({ email, password }) {
+    return request("/auth/login-candidate", {
+      method: "POST",
+      body: JSON.stringify({ email, password })
+    });
+  },
+  async getCurrentCandidate() {
+    return request("/auth/me-candidate", {
+      method: "GET",
+      headers: getCandidateAuthHeaders()
+    });
+  },
+
+  // --- Admin Authentication ---
+  getAdminToken() {
+    return globalThis.localStorage?.getItem(ADMIN_TOKEN_KEY) || "";
+  },
+  setAdminToken(token) {
+    if (token) globalThis.localStorage?.setItem(ADMIN_TOKEN_KEY, token);
+  },
+  clearAdminToken() {
+    globalThis.localStorage?.removeItem(ADMIN_TOKEN_KEY);
+  },
+  getLastAdminEmail() {
+    return globalThis.localStorage?.getItem(ADMIN_EMAIL_KEY) || "";
+  },
+  setLastAdminEmail(email) {
+    if (email) globalThis.localStorage?.setItem(ADMIN_EMAIL_KEY, String(email).trim());
+  },
+  async loginAdmin({ email, password }) {
+    return request("/auth/login-admin", {
+      method: "POST",
+      body: JSON.stringify({ email, password })
+    });
+  },
+  async getCurrentAdmin() {
+    return request("/auth/me-admin", {
+      method: "GET",
+      headers: getAdminAuthHeaders()
+    });
+  },
+
   async getCompanyDashboard(filters = {}) {
     const params = new URLSearchParams();
     if (filters.categoryId) params.set("categoryId", filters.categoryId);
@@ -649,17 +742,49 @@ export const api = {
   },
 
   // --- VoiceHire AI Endpoints ---
-  async voiceHireChat({ message, role = "worker", mode = "help", language = "en-IN", history = [] }) {
+  async voiceHireChat({ message, role = "worker", mode = "help", language = "en-IN", history = [], workerId = "", sessionId = "default", context = null }) {
     return request("/voicehire/chat", {
       method: "POST",
-      body: JSON.stringify({ message, role, mode, language, history })
+      headers: getCompanyAuthHeaders(),
+      body: JSON.stringify({ message, role, mode, language, history, workerId, sessionId, context: context || undefined })
     }, () => {
-      // Offline fallback
       return {
         success: true,
-        reply: `VoiceHire AI Assistant: I received your request ("${message}"). You can use voice commands to find jobs or create your resume!`,
-        source: "local-client-fallback"
+        reply: "Network connection unavailable. Switch to Resume Builder or try again once reconnected to query live jobs and records.",
+        cards: [],
+        source: "offline-fallback"
       };
+    });
+  },
+
+  async voiceHireAction(payload) {
+    return request("/voicehire/action", {
+      method: "POST",
+      headers: getCompanyAuthHeaders(),
+      body: JSON.stringify(payload)
+    });
+  },
+
+  async voiceHireSkillGap(payload) {
+    return request("/voicehire/skill-gap", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  },
+
+  async getSupportTickets(workerId = "") {
+    const qs = workerId ? `?workerId=${encodeURIComponent(workerId)}` : "";
+    return request(`/voicehire/support-tickets${qs}`, {
+      method: "GET",
+      headers: getCompanyAuthHeaders()
+    });
+  },
+
+  async createSupportTicket(payload) {
+    return request("/voicehire/support-tickets", {
+      method: "POST",
+      headers: getCompanyAuthHeaders(),
+      body: JSON.stringify(payload)
     });
   },
 
@@ -680,22 +805,19 @@ export const api = {
     });
   },
 
-  async voiceHireEvaluateInterview({ role, question, answer }) {
+  async voiceHireEvaluateInterview({
+    role,
+    question,
+    answer,
+    jobId = "",
+    workerId = "",
+    questionIndex = 0,
+    askedFollowUp = false,
+    lang = "en"
+  }) {
     return request("/voicehire/interview-evaluate", {
       method: "POST",
-      body: JSON.stringify({ role, question, answer })
-    }, () => {
-      return {
-        success: true,
-        evaluation: {
-          overallScore: 86,
-          relevance: 88,
-          completeness: 84,
-          structure: 86,
-          strengths: `Well articulated answer for ${role}. Clear explanation of key tasks.`,
-          tips: "Reference a specific safety protocol or verification step to reach the Very Strong Match tier."
-        }
-      };
+      body: JSON.stringify({ role, question, answer, jobId, workerId, questionIndex, askedFollowUp, lang })
     });
   }
 };

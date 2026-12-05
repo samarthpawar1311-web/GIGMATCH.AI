@@ -1,13 +1,17 @@
 import React, { useState, useRef } from "react";
 import {
   FileCheck, ArrowUpRight, Check, Plus, Download,
-  UploadCloud, Trash2, Loader2, CheckCircle2, BarChart3, ChevronDown
+  UploadCloud, Trash2, Loader2, CheckCircle2, BarChart3, ChevronDown,
+  ShieldCheck, LogIn, LogOut, Eye, EyeOff, AlertCircle
 } from "lucide-react";
 import { WORKFORCE_CATEGORIES } from "../data/categories.js";
 import { generateCSV, triggerFileDownload } from "../utils/csvParser.js";
 import { api } from "../services/api.js";
 
 export default function AdminPortal({
+  adminSession = null,
+  onAdminLogin,
+  onAdminLogout,
   verifications = [],
   onApproveVerification,
   onRejectVerification,
@@ -16,6 +20,11 @@ export default function AdminPortal({
   totalWorkersCount = 0,
   totalContractsCount = 0
 }) {
+  const [loginEmail, setLoginEmail] = useState(() => api.getLastAdminEmail());
+  const [loginPassword, setLoginPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [loginError, setLoginError] = useState("");
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [uploadedDocs, setUploadedDocs] = useState([]);
   const [selectedEntityForUpload, setSelectedEntityForUpload] = useState("MetroCorp Facility Services");
@@ -136,6 +145,107 @@ export default function AdminPortal({
     setUploadedDocs(prev => prev.filter(d => d.id !== id));
   };
 
+  const handleAdminAuthSubmit = async (e) => {
+    e.preventDefault();
+    setLoginError("");
+    setIsLoggingIn(true);
+    try {
+      await onAdminLogin?.(loginEmail, loginPassword);
+      setLoginPassword("");
+    } catch (err) {
+      setLoginError(err.message || "Unable to sign in to Admin Console.");
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
+
+  if (!adminSession?.user && onAdminLogin) {
+    return (
+      <div className="max-w-lg mx-auto py-8">
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-5">
+          <div className="flex items-start gap-3">
+            <div className="w-11 h-11 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-6 h-6" />
+            </div>
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">Admin Console Sign In</h2>
+              <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                Sign in with an authorized Administrator account to manage company KYC verifications, document compliance audits, and platform reports.
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={handleAdminAuthSubmit} className="space-y-4 text-xs">
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Admin Email *</label>
+              <input
+                type="email"
+                required
+                autoComplete="email"
+                placeholder="admin@gigmatch.ai"
+                value={loginEmail}
+                onChange={e => { setLoginEmail(e.target.value); if (loginError) setLoginError(""); }}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Password *</label>
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  required
+                  autoComplete="current-password"
+                  placeholder="Enter admin password"
+                  value={loginPassword}
+                  onChange={e => { setLoginPassword(e.target.value); if (loginError) setLoginError(""); }}
+                  className="w-full px-3 py-2 pr-9 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 text-[11px] flex items-center justify-between gap-2">
+              <div>
+                <span className="font-bold block">Demo Admin Account:</span>
+                <span>admin@gigmatch.ai / Admin@1234</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => { setLoginEmail("admin@gigmatch.ai"); setLoginPassword("Admin@1234"); setLoginError(""); }}
+                className="px-2.5 py-1 bg-white border border-slate-300 text-slate-800 rounded-md font-semibold hover:bg-slate-100 cursor-pointer shrink-0"
+              >
+                Fill Demo
+              </button>
+            </div>
+
+            {loginError && (
+              <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                <span>{loginError}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={isLoggingIn}
+              className="w-full px-4 py-2.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white rounded-xl font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <LogIn className="w-4 h-4" />
+              <span>{isLoggingIn ? "Signing In..." : "Sign In to Admin Console"}</span>
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
 
@@ -155,6 +265,21 @@ export default function AdminPortal({
 
         {/* Action Buttons: Primary + More Actions Menu */}
         <div className="flex flex-wrap items-center gap-2">
+          {adminSession?.user && (
+            <div className="flex items-center gap-2 bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-700 text-xs">
+              <span className="text-slate-300">{adminSession.user.email}</span>
+              {onAdminLogout && (
+                <button
+                  type="button"
+                  onClick={onAdminLogout}
+                  className="px-2 py-0.5 bg-rose-600 hover:bg-rose-700 text-white rounded-md text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                >
+                  <LogOut className="w-3 h-3" />
+                  <span>Sign Out</span>
+                </button>
+              )}
+            </div>
+          )}
           {onOpenCompanyModal && (
             <button
               type="button"

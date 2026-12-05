@@ -78,4 +78,19 @@ export default async function companyRoutes(app) {
       data: updated
     };
   });
+
+  app.patch("/company/profile", {
+    preHandler: [requireBusinessAuth],
+    config: { zod: { body: requestSchemas.updateCompanyProfileBody } }
+  }, async (request, reply) => {
+    const updated = await app.repository.updateCompanyProfile(request.user.companyId, request.body);
+    if (!updated) {
+      return reply.code(404).send({ success: false, error: "Company profile not found" });
+    }
+    return {
+      success: true,
+      message: "Company profile updated successfully",
+      data: updated
+    };
+  });
 }

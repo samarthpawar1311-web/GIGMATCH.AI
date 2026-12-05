@@ -16,6 +16,15 @@ function issueCompanyToken(app, user, company) {
   });
 }
 
+function issueUserToken(app, payload) {
+  if (!app.jwt) {
+    const error = new Error("JWT authentication is not configured");
+    error.statusCode = 503;
+    throw error;
+  }
+  return app.jwt.sign(payload);
+}
+
 export default async function authRoutes(app) {
   app.post("/auth/register-company", {
     config: { zod: { body: requestSchemas.registerCompanyBody } }
@@ -111,6 +120,174 @@ export default async function authRoutes(app) {
           companyId: request.user.companyId
         },
         company
+      }
+    });
+  });
+
+  app.post("/auth/register-candidate", {
+    config: { zod: { body: requestSchemas.registerCandidateBody } }
+  }, async (request, reply) => {
+    const passwordHash = hashPassword(request.body.password);
+    const created = await app.repository.registerCandidateAccount({
+      name: request.body.name,
+      email: request.body.email,
+      phoneNumber: request.body.phoneNumber || null,
+      passwordHash,
+      categoryId: request.body.categoryId || "general",
+      preferredRole: request.body.preferredRole || "",
+      location: request.body.location || "",
+      experienceYears: request.body.experienceYears ?? 0,
+      skills: request.body.skills || []
+    });
+
+    const token = issueUserToken(app, {
+      userId: created.user.id,
+      email: created.user.email,
+      role: "TALENT",
+      workerId: created.worker.id
+    });
+
+    return reply.code(201).send({
+      success: true,
+      message: "Candidate account created successfully",
+      data: {
+        token,
+        user: created.user,
+        worker: created.worker
+      }
+    });
+  });
+
+  app.post("/auth/login-candidate", {
+    config: { zod: { body: requestSchemas.loginBody } }
+  }, async (request, reply) => {
+    const user = await app.repository.findUserByEmail(request.body.email);
+    if (!user || !verifyPassword(request.body.password, user.passwordHash)) {
+      return reply.code(401).send({
+        success: false,
+        error: "Invalid email or password"
+      });
+    }
+
+    if (user.role !== "TALENT" || !user.workerId) {
+      return reply.code(403).send({
+        success: false,
+        error: "This login is for registered candidate accounts"
+      });
+    }
+
+    const worker = typeof app.repository.getWorkerById === "function"
+      ? await app.repository.getWorkerById(user.workerId)
+      : user.worker;
+
+    const token = issueUserToken(app, {
+      userId: user.id,
+      email: user.email,
+      role: user.role,
+      workerId: user.workerId
+    });
+
+    return reply.send({
+      success: true,
+      data: {
+        token,
+        user: {
+          id: user.id,
+          email: user.email,
+          role: user.role,
+          workerId: user.workerId
+        },
+        worker
+      }
+    });
+  });
+
+  app.get("/auth/me-candidate", {
+    preHandler: [app.authenticate]
+  }, async (request, reply) => {
+    if (request.user?.role !== "TALENT" || !request.user?.workerId) {
+      return reply.code(403).send({
+        success: false,
+        error: "Candidate account authentication is required"
+      });
+    }
+    const worker = typeof app.repository.getWorkerById === "function"
+      ? await app.repository.getWorkerById(request.user.workerId)
+      : null;
+    if (!worker) {
+      return reply.code(404).send({
+        success: false,
+        error: "Candidate profile not found"
+      });
+    }
+    return reply.send({
+      success: true,
+      data: {
+        user: {
+          id: request.user.userId,
+          email: request.user.email,
+          role: request.user.role,
+          workerId: request.user.workerId
+        },
+        worker
+      }
+    });
+  });
+
+  app.post("/auth/login-admin", {
+    config: { zod: { body: requestSchemas.loginBody } }
+  }, async (request, reply) => {
+    const user = await app.repository.findUserByEmail(request.body.email);
+    if (!user || !verifyPassword(request.body.password, user.passwordHash)) {
+      return reply.code(401).send({
+        success: false,
+        error: "Invalid email or password"
+      });
+    }
+
+    if (user.role !== "ADMIN") {
+      return reply.code(403).send({
+        success: false,
+        error: "This login is for platform administrator accounts"
+      });
+    }
+
+    const token = issueUserToken(app, {
+      userId: user.id,
+      email: user.email,
+      role: user.role
+    });
+
+    return reply.send({
+      success: true,
+      data: {
+        token,
+        user: {
+          id: user.id,
+          email: user.email,
+          role: user.role
+        }
+      }
+    });
+  });
+
+  app.get("/auth/me-admin", {
+    preHandler: [app.authenticate]
+  }, async (request, reply) => {
+    if (request.user?.role !== "ADMIN") {
+      return reply.code(403).send({
+        success: false,
+        error: "Administrator authentication is required"
+      });
+    }
+    return reply.send({
+      success: true,
+      data: {
+        user: {
+          id: request.user.userId,
+          email: request.user.email,
+          role: request.user.role
+        }
       }
     });
   });

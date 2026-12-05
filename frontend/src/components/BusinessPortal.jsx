@@ -1361,21 +1361,34 @@ export default function BusinessPortal({
                               <span>View Agreement</span>
                             </button>
                           ) : (
-                            <button 
-                              type="button"
-                              onClick={() => openWorkflowModal("offer", app, cand, rowJob)}
-                              className={`px-3.5 py-1.5 text-xs rounded-lg font-bold shadow-xs cursor-pointer text-white transition-colors ${
-                                app.offerDetails?.state === "negotiating"
-                                  ? "bg-violet-600 hover:bg-violet-700"
-                                  : "bg-indigo-600 hover:bg-indigo-700"
-                              }`}
-                            >
-                              {app.offerDetails?.state === "negotiating"
-                                ? "Review Offer Negotiation"
-                                : String(app.status || "").toLowerCase() === "offer_sent"
-                                  ? "Edit / Counter Offer"
-                                  : "Send Offer"}
-                            </button>
+                            (() => {
+                              const statusLower = String(app.status || "").toLowerCase();
+                              const canManageOffer =
+                                statusLower === "selected" ||
+                                statusLower === "offer_sent" ||
+                                (statusLower === "interview" && app.interviewDetails?.state === "confirmed");
+                              return (
+                                <button
+                                  type="button"
+                                  disabled={!canManageOffer}
+                                  title={canManageOffer ? "Send or negotiate job offer" : "Candidate must confirm interview time & place before sending an offer"}
+                                  onClick={() => canManageOffer && openWorkflowModal("offer", app, cand, rowJob)}
+                                  className={`px-3.5 py-1.5 text-xs rounded-lg font-bold shadow-xs transition-colors ${
+                                    !canManageOffer
+                                      ? "bg-slate-200 text-slate-500 cursor-not-allowed"
+                                      : app.offerDetails?.state === "negotiating"
+                                        ? "bg-violet-600 hover:bg-violet-700 text-white cursor-pointer"
+                                        : "bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
+                                  }`}
+                                >
+                                  {app.offerDetails?.state === "negotiating"
+                                    ? "Review Offer Negotiation"
+                                    : statusLower === "offer_sent"
+                                      ? "Edit / Counter Offer"
+                                      : "Send Offer"}
+                                </button>
+                              );
+                            })()
                           )}
                         </div>
                       </div>
@@ -1413,6 +1426,7 @@ export default function BusinessPortal({
               }
             }}
             onOpenWorkflowModal={(mode, app, cand, job) => openWorkflowModal(mode, app, cand, job)}
+            onBlockedMove={(reason) => onNotify && onNotify(reason)}
             onViewCandidateDetails={(cand, job) => onInspectCandidate(cand, job || selectedJob)}
             onGenerateContract={(cand, job) => {
               if (onOpenSmartContract) onOpenSmartContract(cand, job || selectedJob);

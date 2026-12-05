@@ -37,7 +37,28 @@ export const UI_TRANSLATIONS = {
     relevance: "Relevance & Clarity",
     structure: "Logical Structure",
     completeness: "Completeness",
-    tips: "Practical Advice"
+    tips: "Practical Advice",
+    tabAssistant: "Assistant",
+    tabResume: "Resume",
+    tabInterview: "Interview",
+    backLabel: "Back",
+    clearLabel: "Clear",
+    listenLabel: "Listen",
+    doneSpeaking: "Done Speaking",
+    micFallbackHint: "Microphone unavailable? You can type directly below anytime.",
+    viewDetails: "View Details",
+    applyNow: "Apply Now",
+    confirmApply: "Confirm Apply",
+    cancel: "Cancel",
+    resumeReadyMsg: "Your resume draft is ready below for review! Check every section, edit anything, download PDF, or click Confirm & Save.",
+    resumePrefixGotIt: "Got it",
+    resumePrefixSaved: "Saved",
+    resumeExited: "Exited Resume Builder. How else can I assist you?",
+    interviewRoundDone: "Interview Round Complete! Review your structured feedback below.",
+    interviewCoachActive: "Interview Coach active!",
+    networkIssue: "I experienced a network issue. Please try again or pick a quick action below.",
+    workerQuickPills: ["Find jobs suitable for me", "What skills should I learn?", "Check my application status", "Report a workplace problem"],
+    businessQuickPills: ["Show my current domains", "Show my active jobs", "I need more workers", "Find applicants"]
   },
   hi: {
     title: "VoiceHire AI",
@@ -68,7 +89,28 @@ export const UI_TRANSLATIONS = {
     relevance: "सटीकता व स्पष्टता",
     structure: "तार्किक प्रस्तुति",
     completeness: "पूर्णता",
-    tips: "सुधार के लिए सलाह"
+    tips: "सुधार के लिए सलाह",
+    tabAssistant: "सहायक",
+    tabResume: "बायोडाटा",
+    tabInterview: "इंटरव्यू",
+    backLabel: "वापस",
+    clearLabel: "साफ़ करें",
+    listenLabel: "सुनें",
+    doneSpeaking: "बोलना पूरा",
+    micFallbackHint: "माइक उपलब्ध न हो तो आप नीचे टाइप कर सकते हैं।",
+    viewDetails: "विवरण देखें",
+    applyNow: "आवेदन करें",
+    confirmApply: "आवेदन की पुष्टि करें",
+    cancel: "रद्द करें",
+    resumeReadyMsg: "आपका बायोडाटा नीचे तैयार है! कृपया सभी विवरण जांचें, बदलाव करें, PDF डाउनलोड करें या 'प्रोफ़ाइल में सहेजें' दबाएं।",
+    resumePrefixGotIt: "नोट किया",
+    resumePrefixSaved: "सहेजा गया",
+    resumeExited: "बायोडाटा बिल्डर से बाहर आ गए। बताएं मैं आपकी क्या मदद करूँ?",
+    interviewRoundDone: "इंटरव्यू अभ्यास दौर पूरा हुआ! नीचे अपना संरचित मूल्यांकन और सुधार सुझाव देखें।",
+    interviewCoachActive: "इंटरव्यू कोच सक्रिय है!",
+    networkIssue: "नेटवर्क समस्या आई है। कृपया दोबारा प्रयास करें या नीचे दिया विकल्प चुनें।",
+    workerQuickPills: ["मेरे लिए सही नौकरियां खोजें", "मुझे कौन से कौशल सीखने चाहिए?", "मेरे आवेदन की स्थिति जांचें", "कार्यस्थल समस्या दर्ज करें"],
+    businessQuickPills: ["मेरे वर्तमान डोमेन दिखाएं", "मेरी सक्रिय नौकरियां दिखाएं", "मुझे और कामगार चाहिए", "उम्मीदवार खोजें"]
   },
   mr: {
     title: "VoiceHire AI",
@@ -99,7 +141,28 @@ export const UI_TRANSLATIONS = {
     relevance: "सुसंगतता व स्पष्टता",
     structure: "मांडणी",
     completeness: "पूर्णत्व",
-    tips: "सुधारणेसाठी मार्गदर्शन"
+    tips: "सुधारणेसाठी मार्गदर्शन",
+    tabAssistant: "सहाय्यक",
+    tabResume: "बायोडाटा",
+    tabInterview: "मुलाखत",
+    backLabel: "मागे",
+    clearLabel: "साफ करा",
+    listenLabel: "ऐका",
+    doneSpeaking: "बोलणे पूर्ण",
+    micFallbackHint: "माइक उपलब्ध नसल्यास तुम्ही खाली टाईप करू शकता.",
+    viewDetails: "तपशील पहा",
+    applyNow: "अर्ज करा",
+    confirmApply: "अर्जाची खात्री करा",
+    cancel: "रद्द करा",
+    resumeReadyMsg: "तुमचा बायोडाटा खाली तयार आहे! कृपया सर्व माहिती तपासा, बदल करा, PDF डाउनलोड करा किंवा 'प्रोफाईलमध्ये जतन करा' क्लिक करा.",
+    resumePrefixGotIt: "नोंदवले",
+    resumePrefixSaved: "जतन केले",
+    resumeExited: "बायोडाटा बिल्डर बंद केला आहे. मी तुम्हाला आणखी कशी मदत करू?",
+    interviewRoundDone: "मुलाखत सराव फेरी पूर्ण झाली! खाली सविस्तर अभिप्राय पहा.",
+    interviewCoachActive: "मुलाखत कोच सुरू आहे!",
+    networkIssue: "नेटवर्क अडचण आली आहे. कृपया पुन्हा प्रयत्न करा किंवा खालील पर्याय निवडा.",
+    workerQuickPills: ["माझ्यासाठी योग्य नोकऱ्या शोधा", "मी कोणती कौशल्ये शिकावीत?", "माझ्या अर्जाची स्थिती तपासा", "कामाच्या ठिकाणची तक्रार नोंदवा"],
+    businessQuickPills: ["माझे सध्याचे डोमेन दाखवा", "माझ्या सक्रिय नोकऱ्या दाखवा", "मला आणखी कामगार हवे आहेत", "उमेदवार शोधा"]
   }
 };
 
@@ -111,6 +174,11 @@ export const RESUME_FLOW_STEPS = {
     { key: "preferredRole", questionEn: "What type of work are you looking for? (For example: Sanitation Associate, Operations Support Staff, Logistics Handler, or Office Associate)", questionHi: "आप किस प्रकार के कार्य के लिए जुड़ना चाहते हैं? (जैसे: स्वच्छता सहयोगी, संचालन सहायक, सामग्री प्रबंधक, या कार्यालय सहयोगी)", questionMr: "तुम्हाला कोणत्या कामामध्ये रस आहे? (उदा. स्वच्छता सहयोगी, कार्य संचालन सहायक, लॉजिस्टिक्स हँडलर, किंवा कार्यालय सहयोगी)" },
     { key: "experienceYears", questionEn: "How many years or months of past work experience do you have?", questionHi: "आपके पास कितने साल या महीने का काम करने का अनुभव है?", questionMr: "तुमच्याकडे किती वर्षांचा किंवा महिन्यांचा कामाचा अनुभव आहे?" },
     { key: "skills", questionEn: "What practical daily work skills can you do well? (For example: Deep cleaning, heavy loading, basic maintenance, sanitization)", questionHi: "आप कौन-कौन से व्यावहारिक काम अच्छी तरह कर सकते हैं? (जैसे: गहरी सफाई, सामान लोड करना, बुनियादी मरम्मत)", questionMr: "तुम्ही कोणकोणती कामे चांगल्या प्रकारे करू शकता? (उदा. साफसफाई, सामान उचलणे, मूलभूत देखभाल)" },
+    { key: "previousJobs", optional: true, questionEn: "What previous jobs or specific tasks have you worked on? (Optional — say 'skip' if none)", questionHi: "आपने पहले किस तरह का काम किया है? (वैकल्पिक — 'छोड़ें' कह सकते हैं)", questionMr: "तुम्ही यापूर्वी कोणते काम केले आहे? (ऐच्छिक — 'पुढे जा' म्हणू शकता)" },
+    { key: "education", optional: true, questionEn: "What is your highest education level? (e.g. 10th, 12th, ITI — optional, say 'skip')", questionHi: "आपकी शिक्षा क्या है? (जैसे: 10वीं, 12वीं, ITI — वैकल्पिक)", questionMr: "तुमचे शिक्षण किती झाले आहे? (उदा. १०वी, १२वी — ऐच्छिक)" },
+    { key: "certification", optional: true, questionEn: "Have you completed any safety training or trade certificate? (Optional — say 'skip')", questionHi: "क्या आपके पास कोई सुरक्षा प्रशिक्षण या प्रमाणपत्र है? (वैकल्पिक)", questionMr: "तुम्ही कोणतेही सुरक्षा प्रशिक्षण किंवा प्रमाणपत्र घेतले आहे का? (ऐच्छिक)" },
+    { key: "languages", optional: true, questionEn: "Which languages can you speak or understand? (e.g. English, Hindi, Marathi — optional)", questionHi: "आप कौन-कौन सी भाषाएं बोल और समझ सकते हैं? (जैसे: हिंदी, मराठी, अंग्रेजी)", questionMr: "तुम्ही कोणत्या भाषा बोलू किंवा समजू शकता? (उदा. मराठी, हिंदी, इंग्रजी)" },
+    { key: "achievements", optional: true, questionEn: "Any achievements or safety awards you'd like to add? (Optional — say 'skip')", questionHi: "कोई कार्य उपलब्धि या पुरस्कार जोड़ना चाहते हैं? (वैकल्पिक)", questionMr: "कोणतेही विशेष यश किंवा पुरस्कार सांगायचे आहेत का? (ऐच्छिक)" },
     { key: "location", questionEn: "Which city or area do you prefer to work in? (For example: Bengaluru, Pune, Mumbai)", questionHi: "आप किस शहर या इलाके में काम करना चाहते हैं? (जैसे: बेंगलुरु, पुणे, मुंबई)", questionMr: "तुम्हाला कोणत्या शहरात किंवा भागात काम करायला आवडेल? (उदा. बंगळुरू, पुणे, मुंबई)" },
     { key: "availability", questionEn: "What shifts are you available for? (Morning shift, Night shift, or Immediate full-day?)", questionHi: "आप किस शिफ्ट में काम करने के लिए उपलब्ध हैं? (सुबह की शिफ्ट, रात की शिफ्ट, या तुरंत पूरे दिन?)", questionMr: "तुम्ही कोणत्या शिफ्टमध्ये काम करण्यास तयार आहात? (सकाळची शिफ्ट, नाईट शिफ्ट, किंवा पूर्ण वेळ?)" }
   ],
@@ -121,6 +189,10 @@ export const RESUME_FLOW_STEPS = {
     { key: "experienceYears", questionEn: "How many years of field experience do you possess in this trade?", questionHi: "इस ट्रेड में आपके पास कितने वर्षों का व्यावहारिक अनुभव है?", questionMr: "या क्षेत्रात तुमच्याकडे किती वर्षांचा प्रत्यक्ष कामाचा अनुभव आहे?" },
     { key: "skills", questionEn: "What technical tools and specialized skills do you have? (e.g. 3-Phase wiring, pipe fitting, CCTV access control, patient care)", questionHi: "आप कौन से तकनीकी उपकरण और विशेष कार्य जानते हैं? (जैसे: 3-फेज वायरिंग, पाइप फिटिंग, सीसीटीवी, मरीज देखभाल)", questionMr: "तुम्हाला कोणती तांत्रिक साधने आणि कौशल्ये अवगत आहेत? (उदा. 3-फेज वायरिंग, पाईप फिटिंग, सीसीटीव्ही, रुग्ण सेवा)" },
     { key: "certification", questionEn: "Do you have any ITI certificate, trade license, or government training verification?", questionHi: "क्या आपके पास कोई ITI प्रमाणपत्र, ट्रेड लाइसेंस, या सरकारी प्रशिक्षण प्रमाणपत्र है?", questionMr: "तुमच्याकडे कोणतेही आयटीआय प्रमाणपत्र, ट्रेड लायसन्स किंवा शासकीय प्रशिक्षण प्रमाणपत्र आहे का?" },
+    { key: "previousJobs", optional: true, questionEn: "Which companies or types of work have you handled previously? (Optional — say 'skip')", questionHi: "आपने पहले किस कंपनी या काम पर काम किया है? (वैकल्पिक)", questionMr: "तुम्ही यापूर्वी कोणत्या ठिकाणी किंवा कामावर काम केले आहे? (ऐच्छिक)" },
+    { key: "education", optional: true, questionEn: "What is your school or technical education? (Optional — say 'skip')", questionHi: "आपकी शिक्षा क्या है? (वैकल्पिक)", questionMr: "तुमचे शिक्षण किती झाले आहे? (ऐच्छिक)" },
+    { key: "languages", optional: true, questionEn: "Which languages can you speak? (e.g. English, Hindi, Marathi — optional)", questionHi: "आप कौन सी भाषाएं बोलते हैं? (वैकल्पिक)", questionMr: "तुम्ही कोणत्या भाषा बोलता? (ऐच्छिक)" },
+    { key: "achievements", optional: true, questionEn: "Any standout achievements or safety record? (Optional — say 'skip')", questionHi: "कोई विशेष उपलब्धि जोड़ना चाहते हैं? (वैकल्पिक)", questionMr: "कोणतेही विशेष यश सांगायचे आहे का? (ऐच्छिक)" },
     { key: "location", questionEn: "What is your current city and preferred work location?", questionHi: "आपका वर्तमान शहर और पसंदीदा कार्य स्थल कौन सा है?", questionMr: "तुमचे सध्याचे शहर आणि कामाचे पसंतीचे ठिकाण कोणते?" }
   ],
   professional: [
@@ -131,6 +203,9 @@ export const RESUME_FLOW_STEPS = {
     { key: "skills", questionEn: "What are your core technical competencies and software tools? (e.g. React, Node.js, PostgreSQL, Figma, Tally Prime)", questionHi: "आपकी मुख्य तकनीकी क्षमताएं और टूल्स कौन से हैं? (जैसे: React, Node.js, PostgreSQL, Figma, Tally)", questionMr: "तुमची प्रमुख तांत्रिक कौशल्ये आणि टूल्स कोणती आहेत? (उदा. React, Node.js, PostgreSQL, Figma, Tally)" },
     { key: "education", questionEn: "What is your highest degree and institution/university name?", questionHi: "आपकी उच्चतम डिग्री और कॉलेज/विश्वविद्यालय का नाम क्या है?", questionMr: "तुमची सर्वोच्च पदवी आणि महाविद्यालय/विद्यापीठाचे नाव काय आहे?" },
     { key: "portfolioUrl", questionEn: "Do you have a portfolio, GitHub, or LinkedIn profile link to showcase?", questionHi: "क्या आपके पास कोई पोर्टफोलियो, गिटहब (GitHub) या लिंक्डइन लिंक है?", questionMr: "तुमच्याकडे काही पोर्टफोलिओ, गिटहब किंवा लिंक्डइन लिंक आहे का?" },
+    { key: "previousJobs", optional: true, questionEn: "Briefly share your previous job titles or companies (optional — say 'skip').", questionHi: "अपनी पिछली नौकरी या कंपनी के बारे में बताएं (वैकल्पिक)।", questionMr: "तुमच्या मागील नोकरीबद्दल सांगा (ऐच्छिक)." },
+    { key: "languages", optional: true, questionEn: "Which languages do you speak or write? (optional)", questionHi: "आप कौन सी भाषाएं जानते हैं? (वैकल्पिक)", questionMr: "तुम्ही कोणत्या भाषा जाणता? (ऐच्छिक)" },
+    { key: "achievements", optional: true, questionEn: "Any key achievements or delivered projects? (optional — say 'skip')", questionHi: "कोई मुख्य उपलब्धि या प्रोजेक्ट? (वैकल्पिक)", questionMr: "कोणतेही विशेष प्रकल्प किंवा यश? (ऐच्छिक)" },
     { key: "location", questionEn: "What is your preferred location? (Specify City or Remote)", questionHi: "आप किस स्थान पर काम करना चाहते हैं? (शहर या रिमोट)", questionMr: "कामासाठी तुमचे पसंतीचे ठिकाण कोणते? (शहर किंवा रिमोट)" }
   ]
 };
@@ -218,7 +293,7 @@ export function getCategoryProfileType(categoryId, roleTitle = "") {
   if (lowerRole.includes("clean") || lowerRole.includes("sanitat") || lowerRole.includes("hygiene") || lowerRole.includes("help") || lowerRole.includes("load") || lowerRole.includes("boy") || lowerRole.includes("housekeep") || lowerRole.includes("support") || lowerRole.includes("operations") || categoryId === "general") {
     return "general";
   }
-  if (lowerRole.includes("electr") || lowerRole.includes("plumb") || lowerRole.includes("weld") || lowerRole.includes("guard") || lowerRole.includes("driver") || lowerRole.includes("nurse") || ["construction", "facility", "manufacturing", "logistics", "healthcare"].includes(categoryId)) {
+  if (lowerRole.includes("electr") || lowerRole.includes("plumb") || lowerRole.includes("weld") || lowerRole.includes("guard") || lowerRole.includes("driver") || lowerRole.includes("nurse") || ["construction", "construction_trades", "facility", "facility_management", "manufacturing", "logistics", "healthcare"].includes(categoryId)) {
     return "skilled";
   }
   return "professional";

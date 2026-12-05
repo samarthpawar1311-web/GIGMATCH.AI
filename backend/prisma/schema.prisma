@@ -45,6 +45,7 @@ model Worker {
   attendance        Attendance[]
   users             User[]
   notifications Notification[]
+  supportTickets SupportTicket[]
 
   @@index([categoryId], map: "idx_workers_category")
   @@index([location], map: "idx_workers_location")
@@ -175,11 +176,13 @@ model Company {
   location       String?         @db.VarChar(255)
   verificationId String?         @unique @map("verification_id") @db.VarChar(50)
   matchWeights   Json?           @map("match_weights")
+  extraData      Json?           @map("extra_data")
   createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamp(3)
   updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamp(3)
   domains        CompanyDomain[]
   users          User[]
   jobs           Job[]
+  supportTickets SupportTicket[]
 
   @@map("companies")
 }
@@ -228,4 +231,39 @@ model Notification {
 
   @@index([workerId], map: "idx_notifications_worker")
   @@map("notifications")
+}
+
+model SupportTicket {
+  id          String   @id @default(cuid()) @db.VarChar(50)
+  workerId    String?  @map("worker_id") @db.VarChar(50)
+  companyId   String?  @map("company_id") @db.VarChar(50)
+  category    String   @default("general") @db.VarChar(80)
+  subject     String   @db.VarChar(255)
+  description String   @db.Text
+  status      String   @default("Open") @db.VarChar(50)
+  extraData   Json?    @map("extra_data")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamp(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamp(3)
+
+  worker      Worker?  @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  company     Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+
+  @@index([workerId], map: "idx_support_tickets_worker")
+  @@index([companyId], map: "idx_support_tickets_company")
+  @@map("support_tickets")
+}
+
+model AiAuditLog {
+  id         String   @id @default(cuid()) @db.VarChar(50)
+  actorRole  String   @map("actor_role") @db.VarChar(40)
+  actorId    String?  @map("actor_id") @db.VarChar(50)
+  actionType String   @map("action_type") @db.VarChar(80)
+  targetType String?  @map("target_type") @db.VarChar(80)
+  targetId   String?  @map("target_id") @db.VarChar(50)
+  summary    String   @db.Text
+  payload    Json?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamp(3)
+
+  @@index([actorId], map: "idx_ai_audit_actor")
+  @@map("ai_audit_logs")
 }

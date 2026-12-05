@@ -111,16 +111,7 @@ export default function BulkActionToolbar({
             className="px-3 py-1.5 rounded-lg bg-amber-600/80 hover:bg-amber-600 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <Calendar className="w-3.5 h-3.5" />
-            Interview
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleActionClick("hire")}
-            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 transition-colors shadow-sm cursor-pointer"
-          >
-            <FileSignature className="w-3.5 h-3.5" />
-            Bulk Hire
+            Interview Invite
           </button>
 
           <button

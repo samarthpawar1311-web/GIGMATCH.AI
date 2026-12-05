@@ -2,6 +2,7 @@ import supertest from "supertest";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../server/app.js";
 import { createRepository } from "../server/db/repository.js";
+import { getKanbanCardLockInfo, validateKanbanMove } from "../../frontend/src/components/CandidateKanban.jsx";
 
 function createFakePrisma() {
   const workers = new Map([
@@ -182,6 +183,16 @@ describe("Interactive interview and offer negotiation workflow", () => {
   });
 
   it("supports offer send -> candidate wage/date negotiation -> company accept terms & finalize hire", async () => {
+    // 0. Schedule and confirm interview before sending offer
+    await client
+      .post("/api/applications/APP-1/interview")
+      .send({ action: "schedule", date: "2026-12-10", time: "11:00", mode: "In-Person", place: "Pune Plant" })
+      .expect(200);
+    await client
+      .post("/api/applications/APP-1/interview-response")
+      .send({ action: "accept_slot" })
+      .expect(200);
+
     // 1. Company sends customized job offer
     const offerRes = await client
       .post("/api/applications/APP-1/offer")
@@ -197,6 +208,12 @@ describe("Interactive interview and offer negotiation workflow", () => {
     expect(offerRes.body.data.application.status).toBe("offer_sent");
     expect(offerRes.body.data.application.offerDetails.state).toBe("offer_sent");
     expect(offerRes.body.data.contract.status).toBe("Offer Sent");
+
+    // Company cannot bypass candidate acceptance and force hired
+    await client
+      .patch("/api/applications/APP-1")
+      .send({ status: "hired" })
+      .expect(400);
 
     // 2. Candidate negotiates stipend and joining date
     const negRes = await client
@@ -223,6 +240,31 @@ describe("Interactive interview and offer negotiation workflow", () => {
     expect(finalizeRes.body.data.contract.stipend).toBe("₹25,000/month");
     expect(fakeDb.jobs.get("J-1").hiredCount).toBe(1);
     expect(fakeDb.notifications[0].title).toBe("Offer Terms Accepted & Hired");
+  });
+
+  it("blocks company stage skips or drag-and-drop moves without candidate interview/offer reply", async () => {
+    // Cannot skip interview from shortlisted -> selected or hired
+    await client.patch("/api/applications/APP-1").send({ status: "selected" }).expect(400);
+    await client.patch("/api/applications/APP-1").send({ status: "hired" }).expect(400);
+    await client.post("/api/applications/APP-1/offer").send({ action: "send", stipend: "₹22,000" }).expect(400);
+
+    // Invite & schedule slot, but candidate has NOT replied yet
+    await client
+      .post("/api/applications/APP-1/interview")
+      .send({ action: "schedule", date: "2026-12-10", time: "10:00", mode: "In-Person", place: "Pune" })
+      .expect(200);
+
+    // Blocked while awaiting candidate interview confirmation
+    await client.patch("/api/applications/APP-1").send({ status: "selected" }).expect(400);
+    await client.patch("/api/applications/APP-1").send({ status: "hired" }).expect(400);
+    await client.post("/api/applications/APP-1/offer").send({ action: "send", stipend: "₹22,000" }).expect(400);
+
+    // Kanban lock checks
+    expect(getKanbanCardLockInfo({ status: "interview", interviewDetails: { state: "slot_sent" } }).isLocked).toBe(true);
+    expect(getKanbanCardLockInfo({ status: "interview", interviewDetails: { state: "confirmed" } }).isLocked).toBe(false);
+    expect(getKanbanCardLockInfo({ status: "offer_sent", offerDetails: { state: "offer_sent" } }).isLocked).toBe(true);
+    expect(validateKanbanMove({ normalizedStatus: "applied", status: "applied" }, "selected").allowed).toBe(false);
+    expect(validateKanbanMove({ normalizedStatus: "interview", status: "interview", interviewDetails: { state: "confirmed" } }, "selected").allowed).toBe(true);
   });
 
   it("rejects interview schedule without date and time", async () => {

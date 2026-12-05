@@ -15,6 +15,7 @@ try {
 }
 
 const { repository } = await import("./repository.js");
+const { hashPassword } = await import("../authHelpers.js");
 let connected = false;
 
 try {
@@ -28,7 +29,27 @@ try {
     attendance: initialAttendance,
     verifications: initialVerifications
   });
-  console.log("Seeded PostgreSQL with the initial workers, jobs, applications, contracts, attendance, and verifications.");
+  await Promise.all([
+    repository.upsertSeedUser({
+      email: "admin@gigmatch.ai",
+      passwordHash: hashPassword("Admin@1234"),
+      role: "ADMIN",
+      workerId: null
+    }),
+    repository.upsertSeedUser({
+      email: "aarav@gigmatch.ai",
+      passwordHash: hashPassword("Candidate@123"),
+      role: "TALENT",
+      workerId: "CAND-01"
+    }),
+    repository.upsertSeedUser({
+      email: "priya@gigmatch.ai",
+      passwordHash: hashPassword("Candidate@123"),
+      role: "TALENT",
+      workerId: "CAND-02"
+    })
+  ]);
+  console.log("Seeded PostgreSQL with workers, jobs, applications, contracts, attendance, verifications, and demo auth accounts.");
 } catch (error) {
   console.error("PostgreSQL seeding failed:", error);
   process.exitCode = 1;

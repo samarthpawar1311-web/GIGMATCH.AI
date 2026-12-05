@@ -5,7 +5,7 @@
   "outputDirectory": "frontend/dist",
   "functions": {
     "api/index.js": {
-      "includeFiles": "{backend/node_modules/.prisma/client/**,backend/node_modules/@prisma/client/**,backend/node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs}"
+      "includeFiles": "{backend/node_modules/.prisma/client/**,backend/node_modules/@prisma/client/**,backend/node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs,backend/server/ml/**}"
     }
   },
   "rewrites": [

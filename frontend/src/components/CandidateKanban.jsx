@@ -4,10 +4,82 @@ import {
   Sparkles,
   MapPin,
   CheckCircle2,
-  Briefcase
+  Briefcase,
+  Lock
 } from "lucide-react";
 import { getCategoryById } from "../data/categories.js";
 import { evaluateCandidateForJob } from "../utils/matchingEngine.js";
+
+export function getKanbanCardLockInfo(app) {
+  const status = String(app?.normalizedStatus || app?.status || "applied").toLowerCase();
+  const interviewState = app?.interviewDetails?.state || null;
+  const offerState = app?.offerDetails?.state || null;
+
+  if (status === "interview" && interviewState !== "confirmed") {
+    if (interviewState === "invite_accepted") {
+      return { isLocked: true, reason: "Candidate accepted invite — set time & place first" };
+    }
+    if (interviewState === "negotiating") {
+      return { isLocked: true, reason: "Candidate requested reschedule — click Review Slot" };
+    }
+    if (interviewState === "declined") {
+      return { isLocked: true, reason: "Candidate declined interview" };
+    }
+    return { isLocked: true, reason: "Locked until candidate accepts & confirms interview" };
+  }
+
+  if (status === "offer_sent") {
+    return {
+      isLocked: true,
+      reason: offerState === "negotiating"
+        ? "Candidate negotiated offer — click Negotiate"
+        : "Locked until candidate accepts or declines offer"
+    };
+  }
+
+  if (["hired", "offer_accepted", "offer_declined", "withdrawn", "rejected"].includes(status)) {
+    return { isLocked: true, reason: "Final stage — card cannot be moved" };
+  }
+
+  return { isLocked: false, reason: "" };
+}
+
+export function validateKanbanMove(app, targetStatus) {
+  const from = String(app?.normalizedStatus || app?.status || "applied").toLowerCase();
+  const to = String(targetStatus || "").toLowerCase();
+  if (!to || from === to) return { allowed: false, reason: "" };
+
+  const lockInfo = getKanbanCardLockInfo(app);
+  if (lockInfo.isLocked) {
+    return { allowed: false, reason: lockInfo.reason };
+  }
+
+  const interviewState = app?.interviewDetails?.state || null;
+  if (from === "applied") {
+    return ["shortlisted", "interview", "rejected"].includes(to)
+      ? { allowed: true, reason: "" }
+      : { allowed: false, reason: "Shortlist and interview candidate before selecting or sending an offer." };
+  }
+  if (from === "shortlisted") {
+    return ["interview", "rejected"].includes(to)
+      ? { allowed: true, reason: "" }
+      : { allowed: false, reason: "Invite candidate to interview and get confirmation before moving forward." };
+  }
+  if (from === "interview") {
+    if (interviewState !== "confirmed") {
+      return { allowed: false, reason: "Waiting for candidate to confirm interview time & place." };
+    }
+    return ["selected", "offer_sent", "rejected"].includes(to)
+      ? { allowed: true, reason: "" }
+      : { allowed: false, reason: "Candidate can only move to Selected, Offer Sent, or Rejected after interview." };
+  }
+  if (from === "selected") {
+    return ["offer_sent", "rejected"].includes(to)
+      ? { allowed: true, reason: "" }
+      : { allowed: false, reason: "Send a job offer first—candidate must accept before marking Hired." };
+  }
+  return { allowed: false, reason: "This stage transition is not allowed." };
+}
 
 const PIPELINE_COLUMNS = [
   { id: "applied", matchIds: ["applied"], label: "Applied", color: "border-slate-300 bg-slate-50 text-slate-700", countBadge: "bg-slate-200 text-slate-800" },
@@ -28,6 +100,7 @@ export default function CandidateKanban({
   customWeights = null,
   onStatusChange,
   onOpenWorkflowModal,
+  onBlockedMove,
   onViewCandidateDetails
 }) {
   const [draggedAppId, setDraggedAppId] = useState(null);
@@ -101,15 +174,31 @@ export default function CandidateKanban({
   }, [enrichedApplications, jobFilterId, searchQuery]);
 
   // Drag event handlers
-  const handleDragStart = (e, appId) => {
-    setDraggedAppId(appId);
-    e.dataTransfer.setData("text/plain", appId);
+  const draggedApp = useMemo(
+    () => enrichedApplications.find(a => a.id === draggedAppId) || null,
+    [enrichedApplications, draggedAppId]
+  );
+
+  const handleDragStart = (e, app) => {
+    const lock = getKanbanCardLockInfo(app);
+    if (lock.isLocked) {
+      e.preventDefault();
+      if (onBlockedMove) onBlockedMove(lock.reason);
+      return;
+    }
+    setDraggedAppId(app.id);
+    e.dataTransfer.setData("text/plain", app.id);
     e.dataTransfer.effectAllowed = "move";
   };
 
   const handleDragOver = (e, colId) => {
     e.preventDefault();
-    e.dataTransfer.dropEffect = "move";
+    if (draggedApp && draggedApp.normalizedStatus !== colId) {
+      const check = validateKanbanMove(draggedApp, colId);
+      e.dataTransfer.dropEffect = check.allowed ? "move" : "none";
+    } else {
+      e.dataTransfer.dropEffect = "move";
+    }
     if (dragOverCol !== colId) {
       setDragOverCol(colId);
     }
@@ -130,7 +219,14 @@ export default function CandidateKanban({
 
     if (appId) {
       const app = enrichedApplications.find(a => a.id === appId);
-      if (!app) return;
+      if (!app || app.normalizedStatus === targetStatus) return;
+
+      const check = validateKanbanMove(app, targetStatus);
+      if (!check.allowed) {
+        if (check.reason && onBlockedMove) onBlockedMove(check.reason);
+        return;
+      }
+
       if (targetStatus === "interview" && onOpenWorkflowModal) {
         onOpenWorkflowModal("interview", app, app.candidate, app.job);
         return;
@@ -195,6 +291,10 @@ export default function CandidateKanban({
         {PIPELINE_COLUMNS.map((column) => {
           const colApps = filteredApps.filter(a => column.matchIds.includes(a.normalizedStatus));
           const isOver = dragOverCol === column.id;
+          const dropCheck = draggedApp && draggedApp.normalizedStatus !== column.id
+            ? validateKanbanMove(draggedApp, column.id)
+            : { allowed: true };
+          const isInvalidDropTarget = Boolean(draggedApp && draggedApp.normalizedStatus !== column.id && !dropCheck.allowed);
 
           return (
             <div
@@ -203,7 +303,11 @@ export default function CandidateKanban({
               onDragLeave={(e) => handleDragLeave(e, column.id)}
               onDrop={(e) => handleDrop(e, column.id)}
               className={`flex flex-col rounded-xl border min-w-[240px] w-[250px] shrink-0 transition-all duration-150 ${column.color} ${
-                isOver ? "ring-2 ring-indigo-500 bg-indigo-50/70 scale-[1.01]" : ""
+                isInvalidDropTarget
+                  ? "opacity-50"
+                  : isOver
+                    ? "ring-2 ring-indigo-500 bg-indigo-50/70 scale-[1.01]"
+                    : ""
               }`}
             >
               {/* Column Header */}
@@ -227,15 +331,21 @@ export default function CandidateKanban({
                     const cand = app.candidate;
                     const catInfo = getCategoryById(app.jobCategoryId);
                     const matchScore = app.computedScore || 85;
+                    const lockInfo = getKanbanCardLockInfo(app);
 
                     return (
                       <div
                         key={app.id}
-                        draggable
-                        onDragStart={(e) => handleDragStart(e, app.id)}
-                        className="group bg-white rounded-lg p-3 border border-slate-200 shadow-2xs hover:shadow-md hover:border-indigo-300 transition-all cursor-grab active:cursor-grabbing select-none"
+                        draggable={!lockInfo.isLocked}
+                        onDragStart={(e) => handleDragStart(e, app)}
+                        title={lockInfo.isLocked ? lockInfo.reason : "Drag card to next eligible stage"}
+                        className={`group bg-white rounded-lg p-3 border shadow-2xs transition-all select-none ${
+                          lockInfo.isLocked
+                            ? "border-slate-200 cursor-not-allowed"
+                            : "border-slate-200 hover:shadow-md hover:border-indigo-300 cursor-grab active:cursor-grabbing"
+                        }`}
                       >
-                        {/* Card Top: Drag handle + Job Category Badge */}
+                        {/* Card Top: Drag handle / Lock + Job Category Badge */}
                         <div className="flex items-center justify-between gap-1 mb-1.5">
                           <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 truncate max-w-[140px]">
                             {catInfo.shortName || "Workforce"}
@@ -250,7 +360,11 @@ export default function CandidateKanban({
                               <Sparkles className="w-2.5 h-2.5" />
                               {matchScore}%
                             </span>
-                            <GripVertical className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-600" />
+                            {lockInfo.isLocked ? (
+                              <Lock className="w-3.5 h-3.5 text-amber-600" title={lockInfo.reason} />
+                            ) : (
+                              <GripVertical className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-600" />
+                            )}
                           </div>
                         </div>
 
@@ -302,23 +416,33 @@ export default function CandidateKanban({
                           </div>
                         )}
 
-                        {/* Workflow Sub-status Preview */}
-                        {(app.interviewDetails || app.offerDetails) && (
-                          <div className="mb-2 text-[10px] px-2 py-1 rounded bg-indigo-50/70 border border-indigo-100 text-indigo-800 space-y-0.5">
-                            {app.interviewDetails && column.id === "interview" && (
-                              <div className="truncate font-semibold">
-                                {app.interviewDetails.state === "invite_sent" && "Invite Sent • Awaiting Reply"}
-                                {app.interviewDetails.state === "invite_accepted" && "Accepted • Set Time & Place"}
-                                {app.interviewDetails.state === "slot_sent" && `Slot: ${app.interviewDetails.date} ${app.interviewDetails.time}`}
-                                {app.interviewDetails.state === "negotiating" && "⚠ Reschedule Requested"}
-                                {app.interviewDetails.state === "confirmed" && `✓ Confirmed: ${app.interviewDetails.date} ${app.interviewDetails.time}`}
+                        {/* Workflow Sub-status & Drag-Lock Preview */}
+                        {(app.interviewDetails || app.offerDetails || lockInfo.isLocked) && (
+                          <div className="mb-2 space-y-1 text-[10px]">
+                            {(app.interviewDetails || app.offerDetails) && (
+                              <div className="px-2 py-1 rounded bg-indigo-50/70 border border-indigo-100 text-indigo-800 space-y-0.5">
+                                {app.interviewDetails && column.id === "interview" && (
+                                  <div className="truncate font-semibold">
+                                    {app.interviewDetails.state === "invite_sent" && "Invite Sent • Awaiting Reply"}
+                                    {app.interviewDetails.state === "invite_accepted" && "Accepted • Set Time & Place"}
+                                    {app.interviewDetails.state === "slot_sent" && `Slot: ${app.interviewDetails.date} ${app.interviewDetails.time}`}
+                                    {app.interviewDetails.state === "negotiating" && "⚠ Reschedule Requested"}
+                                    {app.interviewDetails.state === "confirmed" && `✓ Confirmed: ${app.interviewDetails.date} ${app.interviewDetails.time}`}
+                                  </div>
+                                )}
+                                {app.offerDetails && (column.id === "offer_sent" || column.id === "hired") && (
+                                  <div className="truncate font-semibold">
+                                    {app.offerDetails.state === "offer_sent" && `Offer: ${app.offerDetails.stipend}`}
+                                    {app.offerDetails.state === "negotiating" && `⚠ Negotiating: ${app.offerDetails.candidateProposal?.stipend || app.offerDetails.stipend}`}
+                                    {app.offerDetails.state === "accepted" && `✓ Accepted: ${app.offerDetails.stipend}`}
+                                  </div>
+                                )}
                               </div>
                             )}
-                            {app.offerDetails && (column.id === "offer_sent" || column.id === "hired") && (
-                              <div className="truncate font-semibold">
-                                {app.offerDetails.state === "offer_sent" && `Offer: ${app.offerDetails.stipend}`}
-                                {app.offerDetails.state === "negotiating" && `⚠ Negotiating: ${app.offerDetails.candidateProposal?.stipend || app.offerDetails.stipend}`}
-                                {app.offerDetails.state === "accepted" && `✓ Accepted: ${app.offerDetails.stipend}`}
+                            {lockInfo.isLocked && (column.id === "interview" || column.id === "offer_sent") && (
+                              <div className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 font-medium flex items-center gap-1 truncate" title={lockInfo.reason}>
+                                <Lock className="w-2.5 h-2.5 shrink-0" />
+                                <span className="truncate">{lockInfo.reason}</span>
                               </div>
                             )}
                           </div>
@@ -340,7 +464,13 @@ export default function CandidateKanban({
                               onClick={() => onOpenWorkflowModal("interview", app, cand, app.job)}
                               className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800 hover:bg-amber-200 cursor-pointer"
                             >
-                              {app.interviewDetails?.state === "negotiating" ? "Review Slot" : "Schedule"}
+                              {app.interviewDetails?.state === "negotiating"
+                                ? "Review Slot"
+                                : app.interviewDetails?.state === "invite_accepted"
+                                  ? "Set Time & Place"
+                                  : app.interviewDetails?.state === "confirmed"
+                                    ? "Confirmed ✓"
+                                    : "Schedule"}
                             </button>
                           ) : (column.id === "selected" || column.id === "offer_sent") && onOpenWorkflowModal ? (
                             <button

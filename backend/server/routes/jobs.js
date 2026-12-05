@@ -1,7 +1,7 @@
-import { getOptionalAuthUser, isValidDomainId } from "../authHelpers.js";
+import { getOptionalAuthUser, isValidDomainId, requireBusinessAuth } from "../authHelpers.js";
 import { requestSchemas } from "../validation.js";
 
-async function assertJobDomainAllowed(app, authUser, jobPayload) {
+export async function assertJobDomainAllowed(app, authUser, jobPayload) {
   const categoryId = String(jobPayload.categoryId || "general").trim();
   if (!isValidDomainId(categoryId)) {
     const error = new Error(`Invalid workforce domain: ${categoryId}`);
@@ -84,5 +84,27 @@ export default async function jobRoutes(app) {
       count: added.length,
       data: added
     });
+  });
+
+  app.patch("/jobs/:id", {
+    preHandler: [requireBusinessAuth],
+    config: { zod: { body: requestSchemas.updateJobBody } }
+  }, async (request, reply) => {
+    const owned = await app.repository.isJobOwnedByCompany(
+      request.params.id,
+      request.user.companyId,
+      request.user.companyName
+    );
+    if (!owned) {
+      return reply.code(403).send({ success: false, error: "You do not have permission to edit this job." });
+    }
+    if (request.body.categoryId) {
+      await assertJobDomainAllowed(app, request.user, { categoryId: request.body.categoryId });
+    }
+    const updated = await app.repository.updateJob(request.params.id, request.body);
+    if (!updated) {
+      return reply.code(404).send({ success: false, error: "Job not found" });
+    }
+    return { success: true, message: "Job posting updated successfully", data: updated };
   });
 }

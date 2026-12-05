@@ -3,6 +3,13 @@ import { X, Plus, UserCheck } from "lucide-react";
 import { WORKFORCE_CATEGORIES, getCategoryById } from "../data/categories.js";
 import ResumeDropzone from "./ResumeDropzone.jsx";
 import { api } from "../services/api.js";
+import {
+  CITY_OPTIONS,
+  SHIFT_OPTIONS,
+  WAGE_OPTIONS,
+  SelectOrWriteField,
+  SkillsSelectOrWrite
+} from "./SelectOrWriteField.jsx";
 
 export default function AddWorkerModal({ isOpen, onClose, onWorkerAdded, onStudentAdded }) {
   const [categoryId, setCategoryId] = useState("general");
@@ -201,13 +208,12 @@ export default function AddWorkerModal({ isOpen, onClose, onWorkerAdded, onStude
               </div>
 
               <div>
-                <label className="text-slate-600 font-medium block mb-1">Expected Wage / Compensation</label>
-                <input
-                  type="text"
+                <SelectOrWriteField
+                  label="Expected Wage / Compensation"
                   value={expectedWage}
-                  onChange={(e) => setExpectedWage(e.target.value)}
+                  onChange={setExpectedWage}
+                  options={WAGE_OPTIONS}
                   placeholder="e.g. ₹850 / day or ₹25,000 / month"
-                  className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-emerald-700 font-bold"
                 />
               </div>
             </div>
@@ -251,13 +257,12 @@ export default function AddWorkerModal({ isOpen, onClose, onWorkerAdded, onStude
             </div>
 
             <div>
-              <label className="text-slate-700 font-semibold block mb-1">Location / Work Hub</label>
-              <input
-                type="text"
+              <SelectOrWriteField
+                label="Location / Work Hub"
                 value={location}
-                onChange={(e) => setLocation(e.target.value)}
-                placeholder="e.g. Bengaluru, Whitefield, Peenya, Remote"
-                className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg"
+                onChange={setLocation}
+                options={CITY_OPTIONS}
+                placeholder="Select city or type e.g. Whitefield, Bengaluru"
               />
             </div>
 
@@ -295,17 +300,13 @@ export default function AddWorkerModal({ isOpen, onClose, onWorkerAdded, onStude
             {isGeneral && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-slate-600 block mb-1 font-medium">Shift Availability</label>
-                  <select
+                  <SelectOrWriteField
+                    label="Shift Availability"
                     value={availability}
-                    onChange={(e) => setAvailability(e.target.value)}
-                    className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg"
-                  >
-                    <option value="Morning Shift (06:00 - 14:00)">Morning Shift (06:00 - 14:00)</option>
-                    <option value="General Shift (08:00 - 17:00)">General Shift (08:00 - 17:00)</option>
-                    <option value="Night Shift (20:00 - 08:00)">Night Shift (20:00 - 08:00)</option>
-                    <option value="Rotational Shifts">Rotational Shifts (24x7 Ready)</option>
-                  </select>
+                    onChange={setAvailability}
+                    options={SHIFT_OPTIONS}
+                    placeholder="Select shift or type custom"
+                  />
                 </div>
                 <div>
                   <label className="text-slate-600 block mb-1 font-medium">Physical Fitness / ID Proof</label>
@@ -371,13 +372,11 @@ export default function AddWorkerModal({ isOpen, onClose, onWorkerAdded, onStude
             )}
 
             <div>
-              <label className="text-slate-600 block mb-1 font-medium">Skills (comma separated; resume items unverified)</label>
-              <input
-                type="text"
-                value={skillsInput}
-                onChange={(e) => setSkillsInput(e.target.value)}
-                placeholder="e.g. Deep Cleaning, Sanitization, Chemical Safety"
-                className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg"
+              <SkillsSelectOrWrite
+                label="Skills (resume items unverified)"
+                categoryId={categoryId}
+                skillsText={skillsInput}
+                onChange={setSkillsInput}
               />
             </div>
           </div>
