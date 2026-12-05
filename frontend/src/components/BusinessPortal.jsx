@@ -3,10 +3,11 @@ import {
   Plus, CheckCircle, 
   BrainCircuit, Sparkles, Users, Scale, FileText,
   Kanban, UploadCloud, FileSpreadsheet, CalendarCheck, Paperclip,
-  ChevronDown, Download, LogOut, LogIn, Building2, SlidersHorizontal, Search,
+  ChevronDown, ChevronRight, ArrowLeft, Briefcase, Download, LogOut, LogIn, Building2, SlidersHorizontal, Search,
   Eye, EyeOff, RefreshCw, AlertCircle
 } from "lucide-react";
 import { DEFAULT_MATCH_WEIGHTS, buildCorpusIdfMap, evaluateCandidateForJob, normalizeWeightsTo100 } from "../utils/matchingEngine.js";
+import { buildCompanyCategoryBreakdown, filterApplicationRowsByCategory } from "../utils/categoryBreakdown.js";
 import { getCategoryById } from "../data/categories.js";
 import { generateCSV, triggerFileDownload } from "../utils/csvParser.js";
 import { api } from "../services/api.js";
@@ -82,7 +83,7 @@ export default function BusinessPortal({
   const [isSavingWeights, setIsSavingWeights] = useState(false);
 
   const [selectedJobId, setSelectedJobId] = useState(jobs[0]?.id || "");
-  const [selectedCategory, setSelectedCategory] = useState("all");
+  const [selectedCategory, setSelectedCategory] = useState(null);
   const [statusFilter, setStatusFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState("score");
@@ -120,23 +121,47 @@ export default function BusinessPortal({
   useEffect(() => {
     setDraftDomains(registeredDomains);
     setDraftWeights(company?.matchWeights || DEFAULT_MATCH_WEIGHTS);
-    if (selectedCategory !== "all" && !registeredDomains.includes(selectedCategory)) {
-      setSelectedCategory("all");
+    if (selectedCategory) {
+      const hasJobsInCategory = jobs.some(j => (j.categoryId || "general") === selectedCategory);
+      if (!hasJobsInCategory && !registeredDomains.includes(selectedCategory)) {
+        setSelectedCategory(null);
+        setSelectedApplicationIds([]);
+      }
     }
-  }, [registeredDomains, selectedCategory, company?.matchWeights]);
+  }, [registeredDomains, jobs, selectedCategory, company?.matchWeights]);
 
-  // Filter company requisitions by selected category tab
-  const filteredJobs = useMemo(() => selectedCategory === "all"
-    ? jobs
-    : jobs.filter(j => j.categoryId === selectedCategory), [jobs, selectedCategory]);
+  const categoryBreakdown = useMemo(
+    () => buildCompanyCategoryBreakdown({
+      registeredDomains,
+      jobs,
+      applications,
+      hiredCandidateIds
+    }),
+    [registeredDomains, jobs, applications, hiredCandidateIds]
+  );
+
+  const selectedCategoryInfo = useMemo(
+    () => categoryBreakdown.find(item => item.id === selectedCategory) || null,
+    [categoryBreakdown, selectedCategory]
+  );
+
+  // Filter company requisitions by the selected category card
+  const filteredJobs = useMemo(
+    () => (selectedCategory ? jobs.filter(j => (j.categoryId || "general") === selectedCategory) : []),
+    [jobs, selectedCategory]
+  );
 
   const countStage = (stage) => applications.filter(a => String(a.status || "applied").toLowerCase() === stage).length;
 
-  // Selected job (fallback to first filtered job if current selection is invalid)
+  // Selected job (scoped to selected category when a category is active)
   const selectedJob = useMemo(() => {
-    const found = filteredJobs.find(j => j.id === selectedJobId);
-    return found || filteredJobs[0] || jobs[0] || null;
-  }, [filteredJobs, selectedJobId, jobs]);
+    if (selectedCategory) {
+      const found = filteredJobs.find(j => j.id === selectedJobId);
+      return found || filteredJobs[0] || null;
+    }
+    const found = jobs.find(j => j.id === selectedJobId);
+    return found || jobs[0] || null;
+  }, [selectedCategory, filteredJobs, selectedJobId, jobs]);
 
   const applicantById = useMemo(() => new Map(applicants.map(a => [a.id, a])), [applicants]);
   const jobById = useMemo(() => new Map(jobs.map(j => [j.id, j])), [jobs]);
@@ -184,41 +209,17 @@ export default function BusinessPortal({
     return rows;
   }, [applications, applicantById, jobById, company?.matchWeights, corpusIdfMap]);
 
-  // Apply category filter, status filter, search query, and sorting together
-  const filteredApplicationRows = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const filtered = evaluatedApplicationRows.filter(row => {
-      if (selectedCategory !== "all" && row.jobCategoryId !== selectedCategory) return false;
-      if (statusFilter !== "all" && String(row.application.status || "").toLowerCase() !== statusFilter) return false;
-      if (q) {
-        const haystacks = [
-          row.candidate.name,
-          row.candidate.location,
-          row.candidate.preferredRole,
-          row.job.title,
-          row.jobCategoryName,
-          ...(Array.isArray(row.candidate.skills) ? row.candidate.skills : [])
-        ]
-          .filter(Boolean)
-          .map(v => String(v).toLowerCase());
-        if (!haystacks.some(text => text.includes(q))) return false;
-      }
-      return true;
-    });
-
-    const sorted = [...filtered];
-    if (sortBy === "newest") {
-      sorted.sort((a, b) => new Date(b.application.createdAt || b.application.appliedAt || 0) - new Date(a.application.createdAt || a.application.appliedAt || 0));
-    } else if (sortBy === "experience") {
-      sorted.sort((a, b) => (Number(b.candidate.experienceYears) || 0) - (Number(a.candidate.experienceYears) || 0));
-    } else if (sortBy === "name") {
-      sorted.sort((a, b) => String(a.candidate.name || "").localeCompare(String(b.candidate.name || "")));
-    } else {
-      sorted.sort((a, b) => b.score - a.score);
-    }
-
-    return sorted.map((row, idx) => ({ ...row, rank: idx + 1 }));
-  }, [evaluatedApplicationRows, selectedCategory, statusFilter, searchQuery, sortBy]);
+  // Apply selected category, status filter, search query, and sorting together
+  const filteredApplicationRows = useMemo(
+    () => filterApplicationRowsByCategory({
+      rows: evaluatedApplicationRows,
+      selectedCategory,
+      statusFilter,
+      searchQuery,
+      sortBy
+    }),
+    [evaluatedApplicationRows, selectedCategory, statusFilter, searchQuery, sortBy]
+  );
 
   const displayedRows = useMemo(
     () => (showAllCandidates ? filteredApplicationRows : filteredApplicationRows.slice(0, 10)),
@@ -299,7 +300,31 @@ export default function BusinessPortal({
     }
   };
 
+  const handleSelectCategory = (categoryId) => {
+    setSelectedCategory(categoryId);
+    setSelectedApplicationIds([]);
+    setStatusFilter("all");
+    setSearchQuery("");
+    setShowAllCandidates(false);
+    const firstJobInCategory = jobs.find(j => (j.categoryId || "general") === categoryId);
+    if (firstJobInCategory?.id) {
+      setSelectedJobId(firstJobInCategory.id);
+    }
+  };
+
+  const handleBackToCategories = () => {
+    setSelectedCategory(null);
+    setSelectedApplicationIds([]);
+    setStatusFilter("all");
+    setSearchQuery("");
+    setShowAllCandidates(false);
+  };
+
   const handleRunAnalysis = () => {
+    if (!selectedCategory) {
+      onNotify?.("Select a category card below to recalibrate AI scores for its applicants.");
+      return;
+    }
     setIsAnalyzing(true);
     setTimeout(() => {
       setIsAnalyzing(false);
@@ -307,7 +332,7 @@ export default function BusinessPortal({
       if (topRow) {
         onNotify(`AI Recalibrated! Top Applicant: ${topRow.candidate.name} (${topRow.score}% for ${topRow.job.title}).`);
       } else {
-        onNotify("No applicants yet to recalibrate for this selection.");
+        onNotify("No applicants yet to recalibrate for this category.");
       }
     }, 400);
   };
@@ -338,7 +363,8 @@ export default function BusinessPortal({
   };
 
   const handleExportCandidatesCSV = () => {
-    const csvData = filteredApplicationRows.map(row => ({
+    const rowsToExport = selectedCategory ? filteredApplicationRows : evaluatedApplicationRows;
+    const csvData = rowsToExport.map(row => ({
       application_id: row.application.id,
       candidate_id: row.candidate.id,
       name: row.candidate.name,
@@ -651,7 +677,13 @@ export default function BusinessPortal({
                 {onOpenCompare && (
                   <button
                     type="button"
-                    onClick={() => onOpenCompare(categoryApplicants, selectedJob)}
+                    onClick={() => {
+                      if (!selectedCategory) {
+                        onNotify?.("Select a category card below first to compare its candidates.");
+                        return;
+                      }
+                      onOpenCompare(categoryApplicants, selectedJob);
+                    }}
                     className="w-full text-left px-3.5 py-2 text-xs hover:bg-slate-50 flex items-center space-x-2 text-slate-700 hover:text-indigo-600 font-medium cursor-pointer"
                   >
                     <Scale className="w-3.5 h-3.5 text-indigo-500" />
@@ -773,51 +805,6 @@ export default function BusinessPortal({
         </div>
       )}
 
-      {/* Category Filter Pills (Strictly Registered Company Domains) */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs select-none">
-        <button
-          type="button"
-          onClick={() => {
-            setSelectedCategory("all");
-            setSelectedApplicationIds([]);
-          }}
-          className={`px-3 py-1.5 rounded-full font-semibold whitespace-nowrap transition-all cursor-pointer ${
-            selectedCategory === "all"
-              ? "bg-slate-900 text-white shadow-xs"
-              : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
-          }`}
-        >
-          All Applicants ({stats.totalApplicants ?? applications.length})
-        </button>
-
-        {registeredDomains.map(domainId => {
-          const cat = getCategoryById(domainId);
-          const catApplicantCount = stats.categoryApplicantCounts?.[domainId] || 0;
-          return (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => {
-                setSelectedCategory(cat.id);
-                setSelectedApplicationIds([]);
-              }}
-              className={`px-3 py-1.5 rounded-full font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
-                selectedCategory === cat.id
-                  ? "bg-indigo-600 text-white shadow-xs"
-                  : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
-              }`}
-            >
-              <span>{cat.name}</span>
-              <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                selectedCategory === cat.id ? "bg-indigo-800 text-white" : "bg-slate-100 text-slate-700"
-              }`}>
-                {catApplicantCount}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
       {/* View Switcher Tabs Bar */}
       <div className="bg-white p-3 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
         {/* Switch View Buttons */}
@@ -868,7 +855,13 @@ export default function BusinessPortal({
             <>
               <button
                 type="button"
-                onClick={() => onOpenCompare && onOpenCompare(categoryApplicants, selectedJob)}
+                onClick={() => {
+                  if (!selectedCategory) {
+                    onNotify?.("Select a category card below first to compare its candidates.");
+                    return;
+                  }
+                  onOpenCompare && onOpenCompare(categoryApplicants, selectedJob);
+                }}
                 className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition-all border border-indigo-200 cursor-pointer shadow-xs"
               >
                 <Scale className="w-3.5 h-3.5 text-indigo-600" />
@@ -890,7 +883,13 @@ export default function BusinessPortal({
           {activeView === "bulk_quota" && (
             <button
               type="button"
-              onClick={() => setIsBulkHiringOpen(true)}
+              onClick={() => {
+                if (!selectedCategory) {
+                  onNotify?.("Select a category card below first to launch bulk AI hiring for that category.");
+                  return;
+                }
+                setIsBulkHiringOpen(true);
+              }}
               className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all shadow-xs cursor-pointer"
             >
               <Users className="w-3.5 h-3.5" />
@@ -919,69 +918,201 @@ export default function BusinessPortal({
         ))}
       </div>
 
-      {/* Category-wise job and applicant counts for registered domains */}
-      {registeredDomains.length > 0 && (
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs space-y-2.5">
-          <div className="flex items-center justify-between">
-            <h2 className="font-bold text-slate-900 text-xs uppercase tracking-wider">Category-Wise Company Breakdown</h2>
-            <span className="text-[11px] text-slate-500">{stats.uniqueApplicants ?? applicants.length} unique applicant(s)</span>
+      {/* Category-Wise Company Breakdown (Main Entry Point for Applicant Management) */}
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div>
+            <h2 className="font-bold text-slate-900 text-sm uppercase tracking-wider">Category-Wise Company Breakdown</h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Select a workforce category card below to inspect and manage candidates who applied to jobs in that category.
+            </p>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
-            {registeredDomains.map(domainId => {
-              const cat = getCategoryById(domainId);
-              const jobCount = stats.categoryJobCounts?.[domainId] || 0;
-              const appCount = stats.categoryApplicantCounts?.[domainId] || 0;
+          <div className="flex items-center gap-2 text-xs text-slate-600">
+            <span className="px-2.5 py-1 rounded-lg bg-slate-100 font-semibold text-slate-700">
+              {categoryBreakdown.length} Active {categoryBreakdown.length === 1 ? "Category" : "Categories"}
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-indigo-50 font-semibold text-indigo-700">
+              {stats.uniqueApplicants ?? applicants.length} Unique Candidate{(stats.uniqueApplicants ?? applicants.length) === 1 ? "" : "s"}
+            </span>
+          </div>
+        </div>
+
+        {categoryBreakdown.length === 0 ? (
+          <div className="p-6 text-center border border-dashed border-slate-200 rounded-xl bg-slate-50/60 text-xs text-slate-500 space-y-2">
+            <p className="font-semibold text-slate-700">No job postings published yet.</p>
+            <p>Post a job requisition in one of your registered domains to organize applicants by category.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {categoryBreakdown.map((item) => {
+              const isSelected = selectedCategory === item.id;
               return (
-                <div key={domainId} className="p-3 rounded-lg border border-slate-200 bg-slate-50/70 text-xs space-y-1">
-                  <div className="font-semibold text-slate-800 truncate">{cat.name}</div>
-                  <div className="flex justify-between text-[11px] text-slate-600">
-                    <span>Jobs: <strong className="text-slate-900">{jobCount}</strong></span>
-                    <span>Applicants: <strong className="text-indigo-700">{appCount}</strong></span>
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSelectCategory(item.id)}
+                  aria-pressed={isSelected}
+                  className={`group text-left p-4 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-3 ${
+                    isSelected
+                      ? "border-indigo-600 bg-indigo-50/70 ring-2 ring-indigo-500/25 shadow-sm"
+                      : "border-slate-200 bg-slate-50/70 hover:bg-white hover:border-indigo-400 hover:shadow-sm"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="space-y-1 min-w-0">
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-indigo-600">
+                        <Briefcase className="w-3 h-3 shrink-0" />
+                        <span>Category</span>
+                      </span>
+                      <div className="font-bold text-slate-900 text-sm leading-snug">
+                        {item.name}
+                      </div>
+                    </div>
+                    <span
+                      className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold transition-colors ${
+                        isSelected
+                          ? "bg-indigo-600 text-white"
+                          : "bg-white border border-slate-200 text-slate-600 group-hover:border-indigo-300 group-hover:text-indigo-700"
+                      }`}
+                    >
+                      {isSelected ? "Selected ✓" : "Open"}
+                    </span>
                   </div>
-                </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/80 text-xs">
+                    <div className="bg-white/90 rounded-lg px-2.5 py-1.5 border border-slate-100">
+                      <div className="text-[10px] text-slate-500 font-medium">Jobs</div>
+                      <div className="text-base font-bold text-slate-900">{item.jobCount}</div>
+                    </div>
+                    <div className="bg-white/90 rounded-lg px-2.5 py-1.5 border border-slate-100">
+                      <div className="text-[10px] text-slate-500 font-medium">Applicants</div>
+                      <div className="text-base font-bold text-indigo-700">{item.totalApplications}</div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between text-[11px] text-slate-600">
+                    <span>
+                      {item.uniqueCandidates} unique candidate{item.uniqueCandidates === 1 ? "" : "s"}
+                    </span>
+                    <span className="font-semibold text-indigo-600 inline-flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform">
+                      <span>{isSelected ? "Viewing" : "View Applicants"}</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
+                </button>
               );
             })}
           </div>
-        </div>
-      )}
-
-      {/* Search, Status Filter & Sorting Bar */}
-      <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search applicants by name, skill, location, or job..."
-            className="w-full pl-8 pr-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-          />
-        </div>
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="px-3 py-2 border border-slate-300 rounded-lg bg-white font-medium text-slate-700"
-        >
-          <option value="all">All Statuses</option>
-          <option value="applied">Applied</option>
-          <option value="shortlisted">Shortlisted</option>
-          <option value="interview">Interview</option>
-          <option value="selected">Selected</option>
-          <option value="offer_sent">Offer Sent</option>
-          <option value="hired">Hired</option>
-          <option value="rejected">Rejected</option>
-        </select>
-        <select
-          value={sortBy}
-          onChange={(e) => setSortBy(e.target.value)}
-          className="px-3 py-2 border border-slate-300 rounded-lg bg-white font-medium text-slate-700"
-        >
-          <option value="score">Sort by AI Match Score</option>
-          <option value="newest">Sort by Newest Applied</option>
-          <option value="experience">Sort by Experience</option>
-          <option value="name">Sort by Applicant Name</option>
-        </select>
+        )}
       </div>
+
+      {/* Category-First Applicant Management Section (Hidden until a category is selected) */}
+      {!selectedCategoryInfo ? (
+        <div className="bg-white p-6 rounded-2xl border border-dashed border-slate-300 text-center space-y-1.5">
+          <p className="text-sm font-semibold text-slate-800">
+            Select a category card above to view and manage applicants
+          </p>
+          <p className="text-xs text-slate-500">
+            Candidate listings remain hidden until you choose a category from Category-Wise Company Breakdown.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {/* Category Navigation Breadcrumb & Selected Category Summary Header */}
+          <div className="bg-white p-5 rounded-2xl border border-indigo-200 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+              <div className="space-y-1">
+                <nav aria-label="Category breadcrumb" className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                  <span className="font-medium text-slate-600">Business Portal</span>
+                  <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                  <span className="font-medium text-slate-600">Applicant Management</span>
+                  <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                  <span className="font-bold text-indigo-700">{selectedCategoryInfo.name}</span>
+                </nav>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                    {selectedCategoryInfo.name}
+                  </h2>
+                  <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[11px] font-bold">
+                    Selected Category
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleBackToCategories}
+                className="self-start sm:self-auto px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer border border-slate-200"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back to All Categories</span>
+              </button>
+            </div>
+
+            {/* Selected Category Metrics */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="text-xs font-medium text-slate-500">Total Jobs in Category</div>
+                <div className="text-2xl font-bold text-slate-900 mt-1">{selectedCategoryInfo.jobCount}</div>
+              </div>
+              <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-100">
+                <div className="text-xs font-medium text-indigo-700">Total Applications</div>
+                <div className="text-2xl font-bold text-indigo-900 mt-1">{selectedCategoryInfo.totalApplications}</div>
+                <div className="text-[11px] text-indigo-700 mt-0.5">
+                  {selectedCategoryInfo.uniqueCandidates} unique candidate{selectedCategoryInfo.uniqueCandidates === 1 ? "" : "s"}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-100">
+                <div className="text-xs font-medium text-blue-700">Shortlisted Candidates</div>
+                <div className="text-2xl font-bold text-blue-900 mt-1">{selectedCategoryInfo.shortlistedCount}</div>
+              </div>
+              <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-100">
+                <div className="text-xs font-medium text-emerald-700">Selected / Hired</div>
+                <div className="text-2xl font-bold text-emerald-900 mt-1">{selectedCategoryInfo.selectedOrHiredCount}</div>
+                <div className="text-[11px] text-emerald-700 mt-0.5">
+                  {selectedCategoryInfo.selectedCount} selected • {selectedCategoryInfo.hiredCount} hired
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Search, Status Filter & Sorting Bar */}
+          <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={`Search ${selectedCategoryInfo.name} applicants by name, skill, location, or job...`}
+                className="w-full pl-8 pr-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-3 py-2 border border-slate-300 rounded-lg bg-white font-medium text-slate-700"
+            >
+              <option value="all">All Statuses</option>
+              <option value="applied">Applied</option>
+              <option value="shortlisted">Shortlisted</option>
+              <option value="interview">Interview</option>
+              <option value="selected">Selected</option>
+              <option value="offer_sent">Offer Sent</option>
+              <option value="hired">Hired</option>
+              <option value="rejected">Rejected</option>
+            </select>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="px-3 py-2 border border-slate-300 rounded-lg bg-white font-medium text-slate-700"
+            >
+              <option value="score">Sort by AI Match Score</option>
+              <option value="newest">Sort by Newest Applied</option>
+              <option value="experience">Sort by Experience</option>
+              <option value="name">Sort by Applicant Name</option>
+            </select>
+          </div>
 
       {/* VIEW 1: Leaderboard & AI Matching */}
       {activeView === "leaderboard" && (
@@ -1107,9 +1238,7 @@ export default function BusinessPortal({
               <div>
                 <div className="flex items-center space-x-2">
                   <h3 className="font-bold text-slate-900 text-sm sm:text-base">
-                    {selectedCategory === "all"
-                      ? "All Company Applicants"
-                      : `${getCategoryById(selectedCategory).name} Applicants`}
+                    {`${selectedCategoryInfo.name} Applicants`}
                   </h3>
                   <span className="px-2 py-0.5 bg-indigo-50 text-indigo-700 text-xs font-bold rounded-md">
                     {displayedRows.length} of {filteredApplicationRows.length} Applications
@@ -1145,8 +1274,16 @@ export default function BusinessPortal({
             <div className="space-y-3">
               {displayedRows.length === 0 ? (
                 <div className="p-8 text-center border border-dashed border-slate-200 rounded-xl bg-slate-50/50 text-xs text-slate-500 space-y-2">
-                  <p className="font-semibold text-slate-700">No applicants found for this selection.</p>
-                  <p>Candidates appear here only after submitting an application to one of {company.name}&apos;s jobs.</p>
+                  <p className="font-semibold text-slate-700">
+                    {selectedCategoryInfo.totalApplications === 0
+                      ? "No applicants have applied to jobs in this category yet."
+                      : "No applicants match your current search or status filters."}
+                  </p>
+                  <p>
+                    {selectedCategoryInfo.totalApplications === 0
+                      ? `Candidates will appear here as soon as they apply to ${selectedCategoryInfo.name} requisitions at ${company.name}.`
+                      : "Try clearing the search query or switching status filter to view all applications in this category."}
+                  </p>
                 </div>
               ) : displayedRows.map((row) => {
                 const cand = row.candidate;
@@ -1404,11 +1541,11 @@ export default function BusinessPortal({
         </div>
       )}
 
-      {/* VIEW 2: Kanban Pipeline (HTML5 Drag and Drop across all company gigs & stages) */}
+      {/* VIEW 2: Kanban Pipeline (HTML5 Drag and Drop scoped to selected category) */}
       {activeView === "kanban" && (
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
           <CandidateKanban
-            candidates={applicants}
+            candidates={categoryApplicants}
             jobs={filteredJobs}
             customWeights={company?.matchWeights || null}
             applications={filteredApplicationRows.map(row => ({
@@ -1517,6 +1654,8 @@ export default function BusinessPortal({
               })}
             </div>
           </div>
+        </div>
+      )}
         </div>
       )}
 

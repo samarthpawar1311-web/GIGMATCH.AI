@@ -1795,8 +1795,10 @@ async bulkUpdateApplications(ids, status) {
       }
 
       const categoryApplicantCounts = {};
+      const categoryUniqueCandidateSets = {};
       for (const domain of company.domains) {
         categoryApplicantCounts[domain.domainId] = 0;
+        categoryUniqueCandidateSets[domain.domainId] = new Set();
       }
 
       const uniqueCandidateIds = new Set();
@@ -1806,6 +1808,13 @@ async bulkUpdateApplications(ids, status) {
       for (const record of applicationRecords) {
         const jobCategoryId = record.job?.categoryId || jobById.get(record.jobId)?.categoryId || "general";
         categoryApplicantCounts[jobCategoryId] = (categoryApplicantCounts[jobCategoryId] || 0) + 1;
+        if (!categoryUniqueCandidateSets[jobCategoryId]) {
+          categoryUniqueCandidateSets[jobCategoryId] = new Set();
+        }
+        const candId = record.candidateId || record.candidate?.id;
+        if (candId) {
+          categoryUniqueCandidateSets[jobCategoryId].add(candId);
+        }
 
         if (record.candidate) {
           uniqueCandidateIds.add(record.candidate.id);
@@ -1881,7 +1890,10 @@ async bulkUpdateApplications(ids, status) {
           totalApplicants: enrichedApplications.length,
           uniqueApplicants: uniqueCandidateIds.size,
           categoryJobCounts,
-          categoryApplicantCounts
+          categoryApplicantCounts,
+          categoryUniqueCandidateCounts: Object.fromEntries(
+            Object.entries(categoryUniqueCandidateSets).map(([k, set]) => [k, set.size])
+          )
         }
       };
     },
